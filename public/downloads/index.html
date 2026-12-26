@@ -6,43 +6,43 @@
 <meta name="theme-color" content="#0ea5e9"/>
 <meta name="description" content="Download SpectraForge v1.0.0 firmware binaries for ESP32-WROOM-32E and ESP32-C3, plus the full source archive with PWA dashboard, MCP server and web flasher."/>
 <title>Downloads — SpectraForge</title>
-<link rel="icon" href="/assets/icon-192.png"/>
-<link rel="stylesheet" href="/styles.css"/>
+<link rel="icon" href="../assets/icon-192.png"/>
+<link rel="stylesheet" href="../styles.css"/>
 </head>
 <body>
 <nav class="nav">
-  <a class="brand" href="/"><span class="logo">SF</span> SpectraForge</a>
+  <a class="brand" href=".././"><span class="logo">SF</span> SpectraForge</a>
   <div class="nav-links">
-    <a href="/#flasher">Web Flasher</a>
-    <a href="/docs/">Docs &amp; Architecture</a>
-    <a href="/wiring/">Wiring</a>
-    <a href="/downloads/">Downloads</a>
+    <a href=".././#flasher">Web Flasher</a>
+    <a href="../docs/">Docs &amp; Architecture</a>
+    <a href="../wiring/">Wiring</a>
+    <a href="../downloads/">Downloads</a>
   </div>
 </nav>
 <main class="wrap">
   <section>
     <h2>Downloads — v1.0.0</h2>
-    <p class="lede">Pre-compiled firmware for both boards, plus the complete source archive. Easiest path: the <a href="/#flasher">web flasher</a> on the home page — it auto-detects your chip and writes everything (bootloader + partitions + app + SPIFFS dashboard) in one go.</p>
+    <p class="lede">Pre-compiled firmware for both boards, plus the complete source archive. Easiest path: the <a href=".././#flasher">web flasher</a> on the home page — it auto-detects your chip and writes everything (bootloader + partitions + app + SPIFFS dashboard) in one go.</p>
 
     <div class="dl-row">
       <div><b>Full source archive</b><div class="meta">Firmware (both boards) · PWA dashboard · MCP server · web flasher · docs — 2.8 MB tar.gz</div></div>
-      <a class="btn" href="/downloads/SpectraForge-v1.0.0.tar.gz" download>Download source</a>
+      <a class="btn" href="../downloads/SpectraForge-v1.0.0.tar.gz" download>Download source</a>
     </div>
     <div class="dl-row">
       <div><b>ESP32-WROOM-32E firmware</b><div class="meta">App image · 1,048 KB · flash at 0x10000 (or use web flasher for full image)</div></div>
-      <a class="btn secondary" href="/firmware/esp32-wroom32e.bin" download>esp32-wroom32e.bin</a>
+      <a class="btn secondary" href="../firmware/esp32-wroom32e.bin" download>esp32-wroom32e.bin</a>
     </div>
     <div class="dl-row">
       <div><b>ESP32-C3 firmware</b><div class="meta">App image · 1,040 KB · flash at 0x10000 (or use web flasher for full image)</div></div>
-      <a class="btn secondary" href="/firmware/esp32-c3.bin" download>esp32-c3.bin</a>
+      <a class="btn secondary" href="../firmware/esp32-c3.bin" download>esp32-c3.bin</a>
     </div>
     <div class="dl-row">
       <div><b>Dashboard (SPIFFS) image</b><div class="meta">PWA webapp · 192 KB · flash at 0x3D0000</div></div>
-      <a class="btn secondary" href="/firmware/spiffs.bin" download>spiffs.bin</a>
+      <a class="btn secondary" href="../firmware/spiffs.bin" download>spiffs.bin</a>
     </div>
     <div class="dl-row">
       <div><b>Partition table</b><div class="meta">Dual OTA slots + SPIFFS (4 MB flash) · flash at 0x8000</div></div>
-      <a class="btn secondary" href="/firmware/partitions.bin" download>partitions.bin</a>
+      <a class="btn secondary" href="../firmware/partitions.bin" download>partitions.bin</a>
     </div>
 
     <h3 style="margin-top:30px">Build from source (PlatformIO)</h3>
@@ -60,7 +60,7 @@ python3 tools/package_flasher.py &nbsp;# refresh ../flasher/firmware/</div>
         <li><b>Termux + esptool:</b> install Termux and esptool, connect the board over OTG, then <span class="mono">esptool.py --port /dev/ttyUSB0 write_flash 0x1000 esp32-wroom32e-bootloader.bin 0x8000 partitions.bin 0x10000 esp32-wroom32e.bin 0x3D0000 spiffs.bin</span> (use the C3 bootloader at <span class="mono">0x0</span> for ESP32-C3).</li>
         <li>Close other serial apps first — Android locks the USB interface to the first app that claims it. Hold <b>BOOT</b> while starting the flash if the board doesn't enter download mode.</li>
       </ul>
-      <p style="margin-bottom:0">With a computer available, the <a href="/#flasher">web flasher</a> remains the easiest path: Chrome/Edge Web Serial reliably lists both boards.</p>
+      <p style="margin-bottom:0">With a computer available, the <a href=".././#flasher">web flasher</a> remains the easiest path: Chrome/Edge Web Serial reliably lists both boards.</p>
     </div>
 
     <h3 style="margin-top:26px">Release notes — v1.0.0</h3>
@@ -77,6 +77,6 @@ python3 tools/package_flasher.py &nbsp;# refresh ../flasher/firmware/</div>
     </div>
   </section>
 </main>
-<footer class="footer">SpectraForge v1.0.0 · <a href="/">Home</a> · <a href="/docs/">Docs</a> · <a href="/wiring/">Wiring</a></footer>
+<footer class="footer">SpectraForge v1.0.0 · <a href=".././">Home</a> · <a href="../docs/">Docs</a> · <a href="../wiring/">Wiring</a></footer>
 </body>
 </html>
