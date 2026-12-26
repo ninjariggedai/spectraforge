@@ -14,6 +14,7 @@
   <a class="brand" href=".././"><span class="logo">SF</span> SpectraForge</a>
   <div class="nav-links">
     <a href=".././#flasher">Web Flasher</a>
+    <a href="../app/install.html">Install App</a>
     <a href="../docs/">Docs &amp; Architecture</a>
     <a href="../wiring/">Wiring</a>
     <a href="../downloads/">Downloads</a>
@@ -27,6 +28,14 @@
     <div class="dl-row">
       <div><b>Full source archive</b><div class="meta">Firmware (both boards) · PWA dashboard · MCP server · web flasher · docs — 2.8 MB tar.gz</div></div>
       <a class="btn" href="../downloads/SpectraForge-v1.0.0.tar.gz" download>Download source</a>
+    </div>
+    <div class="dl-row">
+      <div><b>Dashboard app (PWA) — installable download</b><div class="meta">Run it on your own machine: unzip, serve on <span class="mono">http://localhost</span>, install to home screen. Auto-updates itself. Point it at your board (default <span class="mono">http://192.168.4.1</span>).</div></div>
+      <a class="btn" href="../downloads/SpectraForge-PWA.zip" download>SpectraForge-PWA.zip</a>
+    </div>
+    <div class="dl-row">
+      <div><b>Dashboard app (PWA) — hosted install</b><div class="meta">Same auto-updating app, installable straight from this HTTPS site. Note: browsers block HTTPS pages from calling the board's HTTP address — use the download above (or the board-served page) for full board control.</div></div>
+      <a class="btn secondary" href="../app/install.html">Open install page</a>
     </div>
     <div class="dl-row">
       <div><b>ESP32-WROOM-32E firmware</b><div class="meta">App image · 1,048 KB · flash at 0x10000 (or use web flasher for full image)</div></div>
@@ -50,7 +59,8 @@
 pio run -e esp32-wroom32e &nbsp;&nbsp;# or: pio run -e esp32-c3<br/>
 pio run -e esp32-wroom32e -t uploadfs<br/>
 pio run -e esp32-wroom32e -t upload --upload-port /dev/ttyUSB0<br/>
-python3 tools/package_flasher.py &nbsp;# refresh ../flasher/firmware/</div>
+python3 tools/package_flasher.py &nbsp;# refresh ../flasher/firmware/<br/>
+python3 tools/build_pwa.py &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# rebuild hosted PWA + SpectraForge-PWA.zip</div>
 
     <h3 style="margin-top:26px">Flashing from an Android phone only (no PC)</h3>
     <div class="card">
