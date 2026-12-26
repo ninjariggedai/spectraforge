@@ -2,7 +2,6 @@
   "name": "SpectraForge Dashboard",
   "short_name": "SpectraForge",
   "description": "Multi-radio SDR dashboard for ESP32-WROOM-32E / ESP32-C3 — point it at your board (default http://192.168.4.1) to scan, image, and configure.",
-  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

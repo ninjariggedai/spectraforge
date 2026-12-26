@@ -4,10 +4,10 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta name="theme-color" content="#0ea5e9"/>
-<meta name="description" content="Download SpectraForge v1.0.0 firmware binaries for ESP32-WROOM-32E and ESP32-C3, plus the full source archive with PWA dashboard, MCP server and web flasher."/>
+<meta name="description" content="Download SpectraForge v1.0.1 firmware binaries for ESP32-WROOM-32E and ESP32-C3, plus the full source archive with PWA dashboard, MCP server and web flasher."/>
 <title>Downloads — SpectraForge</title>
 <link rel="icon" href="../assets/icon-192.png"/>
-<link rel="stylesheet" href="../styles.css?v=20261226b"/>
+<link rel="stylesheet" href="../styles.css?v=20261226d"/>
 </head>
 <body>
 <nav class="nav">
@@ -22,27 +22,27 @@
 </nav>
 <main class="wrap">
   <section>
-    <h2>Downloads — v1.0.0</h2>
+    <h2>Downloads — v1.0.1</h2>
     <p class="lede">Pre-compiled firmware for both boards, plus the complete source archive. Easiest path: the <a href=".././#flasher">web flasher</a> on the home page — it auto-detects your chip and writes everything (bootloader + partitions + app + SPIFFS dashboard) in one go.</p>
 
     <div class="dl-row">
-      <div><b>Full source archive</b><div class="meta">Firmware (both boards) · PWA dashboard · MCP server · web flasher · docs — 2.8 MB tar.gz</div></div>
-      <a class="btn" href="../downloads/SpectraForge-v1.0.0.tar.gz" download>Download source</a>
+      <div><b>Full source archive</b><div class="meta">Firmware (both boards) · PWA dashboard · MCP server · web flasher · docs — tar.gz</div></div>
+      <a class="btn" href="https://github.com/ninjariggedai/spectraforge/archive/refs/heads/main.tar.gz">Download source</a>
     </div>
     <div class="dl-row">
       <div><b>Dashboard app (PWA) — installable download</b><div class="meta">Run it on your own machine: unzip, serve on <span class="mono">http://localhost</span>, install to home screen. Auto-updates itself. Point it at your board (default <span class="mono">http://192.168.4.1</span>).</div></div>
       <a class="btn" href="../downloads/SpectraForge-PWA.zip" download>SpectraForge-PWA.zip</a>
     </div>
     <div class="dl-row">
-      <div><b>Dashboard app (PWA) — hosted install</b><div class="meta">Same auto-updating app, installable straight from this HTTPS site. Note: browsers block HTTPS pages from calling the board's HTTP address — use the download above (or the board-served page) for full board control.</div></div>
+      <div><b>Dashboard app (PWA) — hosted install</b><div class="meta">Same auto-updating app, installable straight from this HTTPS site. Chrome and Edge connect to your board after you allow local network access.</div></div>
       <a class="btn secondary" href="../app/install.html">Open install page</a>
     </div>
     <div class="dl-row">
-      <div><b>ESP32-WROOM-32E firmware</b><div class="meta">App image · 1,048 KB · flash at 0x10000 (or use web flasher for full image)</div></div>
+      <div><b>ESP32-WROOM-32E firmware</b><div class="meta">App image · flash at 0x10000 (or use web flasher for full image)</div></div>
       <a class="btn secondary" href="../firmware/esp32-wroom32e.bin" download>esp32-wroom32e.bin</a>
     </div>
     <div class="dl-row">
-      <div><b>ESP32-C3 firmware</b><div class="meta">App image · 1,040 KB · flash at 0x10000 (or use web flasher for full image)</div></div>
+      <div><b>ESP32-C3 firmware</b><div class="meta">App image · flash at 0x10000 (or use web flasher for full image)</div></div>
       <a class="btn secondary" href="../firmware/esp32-c3.bin" download>esp32-c3.bin</a>
     </div>
     <div class="dl-row">
@@ -55,12 +55,12 @@
     </div>
 
     <h3 style="margin-top:30px">Build from source (PlatformIO)</h3>
-    <div class="logbox mono">tar xzf SpectraForge-v1.0.0.tar.gz &amp;&amp; cd spectraforge/firmware<br/>
+    <div class="logbox mono">git clone https://github.com/ninjariggedai/spectraforge &amp;&amp; cd spectraforge<br/>
+python3 tools/build_pwa.py<br/>
+cd firmware<br/>
 pio run -e esp32-wroom32e &nbsp;&nbsp;# or: pio run -e esp32-c3<br/>
 pio run -e esp32-wroom32e -t uploadfs<br/>
-pio run -e esp32-wroom32e -t upload --upload-port /dev/ttyUSB0<br/>
-python3 tools/package_flasher.py &nbsp;# refresh ../flasher/firmware/<br/>
-python3 tools/build_pwa.py &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# rebuild hosted PWA + SpectraForge-PWA.zip</div>
+pio run -e esp32-wroom32e -t upload</div>
 
     <h3 style="margin-top:26px">Flashing from an Android phone only (no PC)</h3>
     <div class="card">
@@ -73,20 +73,19 @@ python3 tools/build_pwa.py &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp
       <p style="margin-bottom:0">With a computer available, the <a href=".././#flasher">web flasher</a> remains the easiest path: Chrome/Edge Web Serial reliably lists both boards.</p>
     </div>
 
-    <h3 style="margin-top:26px">Release notes — v1.0.0</h3>
+    <h3 style="margin-top:26px">Release notes — v1.0.1</h3>
     <div class="card">
       <ul>
-        <li>Stock-antenna IQ dump SDR (80 MS/s bursts, ~1.85–2.7 GHz) with verify-before-trigger gating, marker-word truncation detection, NVS fault latch and Wi-Fi/BLE survey fallback.</li>
-        <li>CC1101 (300–928 MHz) and nRF24L01+ (2.4 GHz) register-level drivers with shared-SPI auto-detection and dashboard overrides.</li>
-        <li>Device-hosted PWA dashboard: spectrum/waterfall, imaging modes (heatmap, sub-GHz survey, fusion panorama, RSSI ranging), settings panel, OTA.</li>
-        <li>AI agents: on-device OpenAI/OpenRouter-compatible agent with MCP-style tools + host MCP server; on-device heuristics offline.</li>
-        <li>Redundancy: watchdog + safe-mode recovery AP, dual OTA rollback, radio failover.</li>
-        <li>Web flasher (esp-web-tools) with per-chip manifests including the SPIFFS dashboard image.</li>
+        <li>Radios are wired as the wiring guide says (earlier builds drove SPI on other pins).</li>
+        <li>CC1101 detection and transmit, and nRF24 survey, fixed at register level.</li>
+        <li>Scan, classify, settings, transmit, agent and OTA requests now reach the firmware.</li>
+        <li>Scans no longer move the dashboard's Wi-Fi channel permanently or drop the uplink.</li>
+        <li>Experimental stock-antenna IQ dump is off by default: its capture memory is not reserved.</li>
+        <li>Dashboard 1.1.0: same build on the board, the web and the download.</li>
       </ul>
-      <p style="margin-bottom:0">Known limits: IQ levels are relative/uncalibrated (only CC1101 RSSI is calibrated dBm); nRF24 survey is carrier-detect (RPD), not RSSI; stock TX is 802.11 data frames only. No hardware was available during the original build — first-boot on-bench RF validation is the user's first test (the firmware self-tests and fails safe).</p>
     </div>
   </section>
 </main>
-<footer class="footer">SpectraForge v1.0.0 · <a href=".././">Home</a> · <a href="../docs/">Docs</a> · <a href="../wiring/">Wiring</a></footer>
+<footer class="footer">SpectraForge v1.0.1 · <a href=".././">Home</a> · <a href="../docs/">Docs</a> · <a href="../wiring/">Wiring</a></footer>
 </body>
 </html>

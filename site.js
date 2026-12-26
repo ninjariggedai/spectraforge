@@ -81,7 +81,7 @@
       statusEl.className = "status err";
       statusEl.textContent = "This browser can't talk to USB serial (no Web Serial). Open this page in Chrome or Edge on a computer, then click Install and pick your board's port.";
       showDiag();
-    } else if (isAndroid) {
+    } else if (isAndroid && ("usb" in navigator)) {
       statusEl.textContent = "On Android, click Install and use the USB serial picker to choose your board (a USB-C OTG cable/adapter may be needed).";
     } else if (!window.isSecureContext) {
       statusEl.className = "status err";

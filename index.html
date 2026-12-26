@@ -7,7 +7,7 @@
 <meta name="description" content="SpectraForge turns an ESP32-WROOM-32E or ESP32-C3 into a three-radio SDR lab: stock-antenna IQ capture, CC1101 sub-GHz and nRF24 2.4 GHz, with a device-hosted PWA dashboard and AI agents. Flash it from your browser."/>
 <title>SpectraForge — Multi-Radio SDR for ESP32-WROOM-32E &amp; ESP32-C3</title>
 <link rel="icon" href="assets/icon-192.png"/>
-<link rel="stylesheet" href="styles.css?v=20261226b"/>
+<link rel="stylesheet" href="styles.css?v=20261226d"/>
 </head>
 <body>
 <nav class="nav">
@@ -26,7 +26,7 @@
   <div class="pills">
     <span class="pill">Boards: <b>ESP32-WROOM-32E</b> · <b>ESP32-C3</b></span>
     <span class="pill">Radios: <b>stock IQ</b> · <b>CC1101</b> · <b>nRF24L01+</b></span>
-    <span class="pill">v1.0.0 · <b>no extra SDR hardware</b></span>
+    <span class="pill">v1.0.1 · <b>no extra SDR hardware</b></span>
   </div>
   <h1>Flash it. Scan it.<br/><span class="grad">See the invisible.</span></h1>
   <p class="sub">SpectraForge turns a five-dollar ESP32 board into a three-radio software-defined radio lab — raw IQ from the stock antenna, sub-GHz CC1101 surveys, and 2.4&nbsp;GHz nRF24 carrier detection, all behind a dashboard hosted on the device itself.</p>
@@ -36,7 +36,7 @@
     <a class="btn secondary" href="downloads/SpectraForge-PWA.zip" download>⬇ Download app (.zip)</a>
     <a class="btn secondary" href="downloads/">Download binaries &amp; source</a>
   </div>
-  <p class="mono" style="color:var(--muted);font-size:12.5px;margin-top:8px">App: tap <b>Install the dashboard app</b> to add SpectraForge to your home screen (updates automatically). For full control of your board, download the zip, unzip it, run <code>python3 -m http.server 8000</code> in that folder, and open <code>http://localhost:8000</code>.</p>
+  <p class="mono" style="color:var(--muted);font-size:12.5px;margin-top:8px">App: tap <b>Install the dashboard app</b> to add SpectraForge to your home screen (updates automatically). Then join the board's Wi-Fi and allow local network access when Chrome or Edge asks. On iPhone, open <code>http://192.168.4.1</code> instead.</p>
   <canvas id="spectrumHero" width="1120" height="300" aria-label="Animated radio spectrum"></canvas>
   <p class="mono" style="color:var(--muted);font-size:12.5px;margin-top:8px">live-style spectrum animation · stock IQ bursts up to 80 MS/s · 1.85–2.7 GHz tuning</p>
 </header>
@@ -76,6 +76,7 @@
           <li>Tuning ≈1.85–2.7 GHz (PLL limits apply)</li>
           <li>On-chip FFT spectra, gain-index readback</li>
           <li>Self-test + NVS fault latch → Wi-Fi/BLE survey fallback</li>
+          <li><b>Experimental, off by default:</b> standard builds use the Wi-Fi survey</li>
         </ul>
       </div>
       <div class="card">
@@ -164,11 +165,11 @@
 </main>
 
 <footer class="footer">
-  SpectraForge v1.0.0 · ESP32-WROOM-32E / ESP32-C3 multi-radio SDR · <a href="downloads/">Downloads</a> · <a href="docs/">Docs</a> · <a href="wiring/">Wiring</a><br/>
+  SpectraForge v1.0.1 · ESP32-WROOM-32E / ESP32-C3 multi-radio SDR · <a href="downloads/">Downloads</a> · <a href="docs/">Docs</a> · <a href="wiring/">Wiring</a><br/>
   Transmit restricted to lawful ISM/sub-GHz use. Respect local radio regulations.
 </footer>
 
-<script type="module" src="vendor/esp-web-tools/web/install-button.js?v=20261226c"></script>
-<script src="site.js?v=20261226c"></script>
+<script type="module" src="vendor/esp-web-tools/web/install-button.js?v=20261226d"></script>
+<script src="site.js?v=20261226d"></script>
 </body>
 </html>
