@@ -12,7 +12,7 @@
  *  - The page polls registration.update() on launch, hourly, and when the
  *    tab becomes visible again, so a new deploy is picked up automatically.
  */
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const CACHE = "spectraforge-pwa-" + VERSION;
 const SCOPE = new URL("./", self.registration.scope).href;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./app.js", "./styles.css", "./icon-192.png", "./icon-512.png"];

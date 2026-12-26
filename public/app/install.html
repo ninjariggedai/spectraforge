@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#0ea5e9"/>
 <title>Install the SpectraForge app</title>
 <link rel="icon" href="icon-192.png"/>
+<link rel="manifest" href="manifest.webmanifest"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
 <style>
   :root{--bg:#070b14;--panel:#0d1526;--line:#1e2b47;--text:#e6eefc;--muted:#8ea3c3;--accent:#0ea5e9;--accent2:#22d3ee;--good:#34d399}
   *{box-sizing:border-box}
@@ -55,8 +57,20 @@
     <div class="row">
       <button class="btn" id="btnInstallPwa" type="button" hidden>Install SpectraForge</button>
       <a class="btn" href="./" id="openAppLink">Open the dashboard</a>
+      <a class="btn secondary" href="../downloads/SpectraForge-PWA.zip" download>Download app (.zip)</a>
     </div>
     <p class="mono" id="pwaVersionLine"></p>
+  </div>
+
+  <div class="card">
+    <h2>Download instead? Run it yourself</h2>
+    <p>The downloaded copy is the one that can talk to your board's plain-HTTP address (<code>http://192.168.4.1</code>) — browsers block the hosted HTTPS copy from doing that. It takes about a minute:</p>
+    <ol>
+      <li>Download <a href="../downloads/SpectraForge-PWA.zip" download>SpectraForge-PWA.zip</a> and unzip it.</li>
+      <li>In the unzipped folder, run <code>python3 -m http.server 8000</code> (or any static server).</li>
+      <li>Open <code>http://localhost:8000</code> in Chrome or Edge, set your board address, then tap <b>Install SpectraForge</b>.</li>
+    </ol>
+    <p>On iPhone/iPad there is no automatic install prompt: tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
   </div>
 
   <div class="card">
@@ -115,6 +129,13 @@
   var deferred = null;
   var installBtn = document.getElementById("btnInstallPwa");
   var help = document.getElementById("installHelp");
+  // Chrome only fires beforeinstallprompt on pages that link a manifest and
+  // have a registered service worker. This install page now does both (see
+  // the <link rel="manifest"> in <head> and registerSw() below) so the
+  // prompt actually fires here, not just on the dashboard page.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     deferred = e;
@@ -143,7 +164,7 @@
     } else if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
       help.innerHTML = '<span class="ok">You are already running the installed app ✓</span>';
     } else {
-      help.innerHTML = "Use your browser menu: <b>Install app</b> / <b>Add to Home screen</b>. If it is missing, open this page in Chrome or Edge over HTTPS.";
+      help.innerHTML = "Tap <b>Install SpectraForge</b> above if it appears. Otherwise use your browser menu: <b>Install app</b> / <b>Add to Home screen</b> (Chrome or Edge). If your browser has no install option, download the zip below and run it from <code>http://localhost</code>.";
     }
   }, 2500);
 
