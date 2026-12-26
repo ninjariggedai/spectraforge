@@ -11,10 +11,13 @@ the service worker (so each release gets a fresh cache) and emits:
                                        may call the plain-HTTP board)
   downloads/SpectraForge-PWA.zip       mirror for the root downloads page
 
-The downloadable zip's index.html is rewritten to install.html (the
-board-address picker + install help) so unzipping and serving the folder
-lands users on the right first screen. Hosted copy keeps index.html as
-the dashboard with install.html one click away.
+The downloadable zip keeps index.html as the dashboard (styled, with
+app.js) so unzipping and serving the folder lands users on a working
+app; install.html (board-address picker + install help) sits one tap
+away. Earlier builds put the unstyled install page at the zip entry
+point and the service worker then cached/served it as the shell, so
+the "dashboard" had no styling — fixed by keeping the dashboard at
+index.html in both copies. Hosted copy is identical in structure.
 
 Usage:
   python3 tools/build_pwa.py            # uses pwa/version.txt
@@ -51,23 +54,17 @@ def stamp(text, version):
     return text.replace("__SF_PWA_VERSION__", version)
 
 
-def build_into(dest, version, index_from_install=False):
+def build_into(dest, version):
     os.makedirs(dest, exist_ok=True)
     for name in FILES:
         src = os.path.join(SRC, name)
-        out_name = "index.html" if (index_from_install and name == "install.html") else name
-        if index_from_install and name == "index.html":
-            continue  # replaced by install.html below
         if name.endswith((".js", ".txt")):
             with open(src) as f:
                 content = stamp(f.read(), version)
-            with open(os.path.join(dest, out_name), "w") as f:
+            with open(os.path.join(dest, name), "w") as f:
                 f.write(content)
         else:
-            shutil.copy2(src, os.path.join(dest, out_name))
-    if index_from_install:
-        # Dashboard stays reachable as app.html inside the zip.
-        shutil.copy2(os.path.join(SRC, "index.html"), os.path.join(dest, "app.html"))
+            shutil.copy2(src, os.path.join(dest, name))
 
 
 def make_zip(staging, zip_path):
@@ -79,15 +76,15 @@ def make_zip(staging, zip_path):
 
 def main():
     version = read_version()
-    # Hosted copy (dashboard at the root of /app/).
+    # Hosted copy (dashboard at the root of /app/) and downloadable copy
+    # (same layout; served from http://localhost so it can reach the board).
     if os.path.isdir(PUBLIC_APP):
         shutil.rmtree(PUBLIC_APP)
-    build_into(PUBLIC_APP, version, index_from_install=False)
+    build_into(PUBLIC_APP, version)
 
-    # Downloadable copy (install.html becomes the entry page).
     if os.path.isdir(STAGING):
         shutil.rmtree(STAGING)
-    build_into(STAGING, version, index_from_install=True)
+    build_into(STAGING, version)
     make_zip(STAGING, PUBLIC_DL)
     shutil.copy2(PUBLIC_DL, ROOT_DL)
     shutil.rmtree(STAGING)

@@ -54,7 +54,7 @@ function setConnected(ok) {
   if (ok) {
     showBanner(null);
   } else {
-    showBanner("Not connected to a board at " + deviceBase + " — join the board Wi-Fi (SpectraForge / spectraforge), then Connect. Board address:");
+    showBanner("Not connected to a board at " + deviceBase + " — join the board Wi-Fi network “SpectraForge” (password: spectraforge), then Connect. Board address:");
   }
 }
 function reconnectDevice() {
@@ -417,7 +417,8 @@ async function refreshSettings() {
   if (st) st.textContent = deviceConnected
     ? "Connected to " + deviceBase + ". Saving settings reconnects this browser to the new address."
     : "Not connected. Set the board address here (or in the banner above), then save.";
-  const s = await api("/api/settings");
+  let s = {};
+  try { s = await api("/api/settings"); } catch (_) { s = {}; }
   $("#setApSsid").value = s.apSsid || "";
   $("#setApPass").value = ""; $("#setApPass").placeholder = s.apPassSet ? "•••••••• (unchanged)" : "";
   $("#setStaSsid").value = s.staSsid || "";
@@ -433,6 +434,8 @@ async function refreshSettings() {
 }
 $("#settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const resultEl = $("#settingsResult");
+  resultEl.textContent = "Saving…";
   const newBase = normalizeBase($("#setDeviceBase")?.value || "");
   const baseChanged = newBase && newBase !== deviceBase;
   if (newBase) { try { localStorage.setItem(DEVICE_KEY, newBase); } catch (_) {} }
@@ -450,12 +453,17 @@ $("#settingsForm").addEventListener("submit", async (e) => {
     watchdog: $("#setWatchdog").checked,
     telemetry: $("#setTelemetry").checked,
   };
-  const r = await api("/api/settings", { method: "POST", body: JSON.stringify(body) });
-  $("#settingsResult").textContent = r.ok ? "Saved ✓ (AP/radio changes apply on reboot)" : "Save failed: " + (r.error || "");
-  refreshAiStatus();
-  if (baseChanged) {
-    deviceBase = newBase;
-    reconnectDevice();
+  try {
+    const r = await api("/api/settings", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.error || "board rejected the settings");
+    resultEl.textContent = "Saved ✓ on the board (AP/radio changes apply on reboot).";
+    if (baseChanged) {
+      deviceBase = newBase;
+      reconnectDevice();
+    }
+    refreshAiStatus();
+  } catch (err) {
+    resultEl.textContent = "Could not save — no answer from the board at " + deviceBase + ". Join Wi-Fi “SpectraForge” (password: spectraforge), check the board address, then Save again. (" + err.message + ")";
   }
 });
 $("#btnOta").addEventListener("click", async () => {
