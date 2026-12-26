@@ -22,9 +22,12 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE)
       .then((cache) => cache.addAll(SHELL))
       .then(() => {
-        // First install (nothing controlled yet): take over immediately so
-        // the very first load is already offline-capable.
-        if (!self.registration.active) return self.skipWaiting();
+        // Always take over immediately. Earlier builds only skipWaiting on
+        // first install, which let a stale (even poisoned) shell keep
+        // serving until every tab closed — users unzip-over and still see
+        // the old app. The page still gates its visible "reload to update"
+        // prompt on user action, but the worker itself must not linger.
+        return self.skipWaiting();
       })
   );
 });

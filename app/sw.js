@@ -12,7 +12,7 @@
  *  - The page polls registration.update() on launch, hourly, and when the
  *    tab becomes visible again, so a new deploy is picked up automatically.
  */
-const VERSION = "1.0.3";
+const VERSION = "1.0.4";
 const CACHE = "spectraforge-pwa-" + VERSION;
 const SCOPE = new URL("./", self.registration.scope).href;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./app.js", "./styles.css", "./icon-192.png", "./icon-512.png"];
@@ -22,9 +22,12 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE)
       .then((cache) => cache.addAll(SHELL))
       .then(() => {
-        // First install (nothing controlled yet): take over immediately so
-        // the very first load is already offline-capable.
-        if (!self.registration.active) return self.skipWaiting();
+        // Always take over immediately. Earlier builds only skipWaiting on
+        // first install, which let a stale (even poisoned) shell keep
+        // serving until every tab closed — users unzip-over and still see
+        // the old app. The page still gates its visible "reload to update"
+        // prompt on user action, but the worker itself must not linger.
+        return self.skipWaiting();
       })
   );
 });

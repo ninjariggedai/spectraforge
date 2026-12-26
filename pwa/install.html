@@ -55,11 +55,16 @@
     <h2>2 · Install the app</h2>
     <p id="installHelp">Looking for the install button…</p>
     <div class="row">
-      <button class="btn" id="btnInstallPwa" type="button" hidden>Install SpectraForge</button>
+      <button class="btn" id="btnInstallPwa" type="button">Install SpectraForge</button>
       <a class="btn" href="./" id="openAppLink">Open the dashboard</a>
       <a class="btn secondary" href="../downloads/SpectraForge-PWA.zip" download>Download app (.zip)</a>
     </div>
     <p class="mono" id="pwaVersionLine"></p>
+    <div class="row">
+      <button class="btn secondary" id="diagBtn" type="button">Why can't Chrome install this?</button>
+      <button class="btn secondary" id="clearCacheBtn" type="button">Clear old app cache &amp; reload</button>
+    </div>
+    <p class="mono" id="diagOut" aria-live="polite"></p>
   </div>
 
   <div class="card">
@@ -143,20 +148,81 @@
     help.textContent = "Your browser can install SpectraForge as an app — tap below.";
   });
   installBtn.addEventListener("click", function () {
-    if (!deferred) return;
+    if (!deferred) {
+      var ua2 = navigator.userAgent || "";
+      alert(/iphone|ipad|ipod/i.test(ua2)
+        ? "On iPhone/iPad tap Share → Add to Home Screen."
+        : "Chrome has not offered an install prompt for this page yet. Tap “Why can't Chrome install this?” below — it checks this exact copy and tells you the fix. Usually: open via http://localhost (not a double-clicked file, not a 192.168.x.x address), wait a few seconds, or clear the old cache with the button below.");
+      return;
+    }
     deferred.prompt();
     deferred.userChoice.then(function () {
       deferred = null;
-      installBtn.hidden = true;
+      installBtn.textContent = "Install SpectraForge";
       help.textContent = "Thanks! Find SpectraForge on your home screen / app list.";
     });
   });
   window.addEventListener("appinstalled", function () {
-    installBtn.hidden = true;
     help.innerHTML = '<span class="ok">Installed ✓</span> Open SpectraForge from your home screen.';
   });
+
+  var diagOut = document.getElementById("diagOut");
+  document.getElementById("diagBtn").addEventListener("click", function () {
+    diagOut.textContent = "Checking this copy…";
+    var lines = [];
+    var proto = location.protocol, host = location.hostname;
+    lines.push("Address: " + location.href);
+    lines.push("Secure context: " + window.isSecureContext);
+    var verdict;
+    if (proto === "file:") verdict = "VERDICT: You opened this as a file (file://). Chrome can NEVER install from a file — unzip the zip and serve it: python3 -m http.server 8000, then open http://localhost:8000";
+    else if (!window.isSecureContext) verdict = "VERDICT: This address is not a secure context (" + proto + "//" + host + "). Use the literal hostname localhost (http://localhost:8000) or the HTTPS hosted page — a LAN IP like 192.168.x.x is not installable.";
+    else verdict = "VERDICT: This copy passes the basics. If Chrome still says cannot be installed: wait ~10 seconds and reload (the prompt needs a registered service worker + engagement), try the dashboard page (./) Install button, or tap “Clear old app cache & reload” below once.";
+    lines.push(verdict);
+    var checks = [];
+    // On file:// copies getRegistrations() THROWS synchronously (opaque
+    // origin) before any promise exists — that used to crash this panel
+    // on exactly the copies that most need the verdict above. Never let a
+    // check throw: wrap sync calls and always print the collected lines.
+    function safe(label, fn) {
+      try { checks.push(Promise.resolve(fn()).catch(function (e) { lines.push(label + " failed: " + e.message); })); }
+      catch (e) { lines.push(label + " failed: " + e.message); }
+    }
+    if (proto === "file:") {
+      lines.push("Service workers: impossible from file:// (opaque origin) — this is why Chrome says cannot be installed here.");
+    } else if (window.isSecureContext && "serviceWorker" in navigator) {
+      safe("Service workers", function () {
+        return navigator.serviceWorker.getRegistrations().then(function (regs) {
+          lines.push("Service workers here: " + (regs.length ? regs.map(function (r) { return r.scope + " active=" + !!r.active; }).join("; ") : "none yet — reload once"));
+        });
+      });
+    }
+    safe("Manifest", function () {
+      return fetch("manifest.webmanifest", { cache: "no-store" }).then(function (r) {
+        lines.push("Manifest: HTTP " + r.status + " " + r.headers.get("content-type"));
+        return r.json();
+      }).then(function (m) {
+        lines.push("Manifest name: " + m.name + " · start_url: " + m.start_url + " · scope: " + m.scope);
+        lines.push("Icons: " + (m.icons || []).map(function (i) { return i.src + " " + i.sizes; }).join(", "));
+      });
+    });
+    Promise.all(checks).then(function () { diagOut.textContent = lines.join("\n"); });
+  });
+  document.getElementById("clearCacheBtn").addEventListener("click", function () {
+    var jobs = [];
+    // Same file:// trap: guard the synchronous throw, still reload after.
+    if ("serviceWorker" in navigator) {
+      try {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {}));
+      } catch (e) {}
+    }
+    if ("caches" in window) jobs.push(caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    }).catch(function () {}));
+    Promise.all(jobs).then(function () { location.reload(); }).catch(function () { location.reload(); });
+  });
   setTimeout(function () {
-    if (!deferred && !installBtn.hidden) return;
     if (deferred) return;
     var ua = navigator.userAgent || "";
     if (/iphone|ipad|ipod/i.test(ua)) {
@@ -164,7 +230,7 @@
     } else if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
       help.innerHTML = '<span class="ok">You are already running the installed app ✓</span>';
     } else {
-      help.innerHTML = "Tap <b>Install SpectraForge</b> above if it appears. Otherwise use your browser menu: <b>Install app</b> / <b>Add to Home screen</b> (Chrome or Edge). If your browser has no install option, download the zip below and run it from <code>http://localhost</code>.";
+      help.innerHTML = "Tap <b>Install SpectraForge</b> above. If Chrome shows no prompt, tap <b>Why can't Chrome install this?</b> — it checks this exact copy. Manual alternative: browser menu <b>⋮ → Install app / Add to Home screen</b> (Chrome or Edge, via <code>http://localhost</code> or HTTPS — never a double-clicked file).";
     }
   }, 2500);
 
