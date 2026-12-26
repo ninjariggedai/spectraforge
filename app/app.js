@@ -124,9 +124,15 @@ function onBoardFound(info) {
   if (wasOff) { refreshRadios(); refreshAiStatus(); }
 }
 async function connect() {
+  const base = deviceBase;
   $("#connState").textContent = "connecting…";
-  const info = await probe(deviceBase, 8000);
-  if (info) onBoardFound(info); else setConnected(false);
+  busy++; // hold the heartbeat while the browser may be showing its permission prompt
+  try {
+    const prompting = location.protocol === "https:" && (await lnaState()) === "prompt";
+    const info = await probe(base, prompting ? 60000 : 8000);
+    if (base !== deviceBase) return; // the address changed while waiting
+    if (info) onBoardFound(info); else setConnected(false);
+  } finally { busy--; }
 }
 function reconnectDevice() {
   wsGen++; // invalidate any pending WS reconnect from the old address
