@@ -3,6 +3,7 @@
 #include "drivers/cc1101_driver.h"
 #include "drivers/nrf24_driver.h"
 #include "settings.h"
+#include "drivers/spi_bus.h"
 #include <ArduinoJson.h>
 
 #ifndef CC1101_CS_PIN
@@ -27,6 +28,13 @@ void RadioManager::init() {
   _nrf24.reset(new Nrf24Driver(NRF24_CS_PIN, NRF24_CE_PIN));
   _stock->detect();
   _stock->begin();
+
+  // Deselect both modules before any traffic so neither drives MISO while the
+  // other is probed, then start the bus on the wiring-guide pins. Later
+  // begin() calls inside the drivers are no-ops.
+  pinMode(CC1101_CS_PIN, OUTPUT); digitalWrite(CC1101_CS_PIN, HIGH);
+  pinMode(NRF24_CS_PIN, OUTPUT);  digitalWrite(NRF24_CS_PIN, HIGH);
+  sharedSpi().begin(SF_SPI_SCK, SF_SPI_MISO, SF_SPI_MOSI, -1);
 
   // Shared SPI bus: detect sequentially, respecting dashboard overrides.
   // "force absent" skips probing entirely (wiring conflicts, bench testing).
@@ -81,26 +89,34 @@ std::vector<RadioInfo> RadioManager::radios() {
   return v;
 }
 
+// A radio may only stand in for another if it actually covers the request;
+// otherwise the dashboard would show 2.4 GHz data labelled as sub-GHz.
+static bool covers(IRadioBackend* b, uint32_t fMin, uint32_t fMax) {
+  if (!b || !b->healthy()) return false;
+  RadioInfo i = b->info();
+  return fMin <= i.freqMaxHz && fMax >= i.freqMinHz;
+}
+
 bool RadioManager::scan(RadioId id, uint32_t fMin, uint32_t fMax, uint16_t steps,
-                        std::vector<SpectrumPoint>& out) {
+                        std::vector<SpectrumPoint>& out, IRadioBackend** used) {
   IRadioBackend* b = backend(id);
-  if (!b || !b->healthy()) {
+  if (!covers(b, fMin, fMax)) {
     b = bestForBand(fMin);
-    if (!b) return false;
+    if (!covers(b, fMin, fMax)) return false;
   }
+  if (used) *used = b;
   return b->scan(fMin, fMax, steps, out);
 }
 
 bool RadioManager::classify(RadioId id, SignalClassification& out) {
   IRadioBackend* b = backend(id);
-  if (!b || !b->healthy()) b = bestForBand(2437000000UL);
-  return b && b->classify(out);
+  return b && b->healthy() && b->classify(out);
 }
 
 bool RadioManager::transmit(RadioId id, const uint8_t* data, size_t len, uint32_t freqHz) {
+  // Never fail over on transmit: sending on a different radio is not a success.
   IRadioBackend* b = backend(id);
-  if (!b || !b->healthy()) b = bestForBand(freqHz);
-  return b && b->info().canTransmit && b->transmit(data, len, freqHz);
+  return b && b->healthy() && b->info().canTransmit && b->transmit(data, len, freqHz);
 }
 
 String RadioManager::summaryJson() {

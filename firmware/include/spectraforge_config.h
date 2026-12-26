@@ -5,7 +5,7 @@
 // Targets: ESP32-WROOM-32E (classic ESP32) & ESP32-C3 (RISC-V)
 // Radios:  stock 2.4 GHz (IQ dump + WiFi/BLE) · CC1101 sub-GHz · nRF24L01+ 2.4 GHz
 
-#define SF_VERSION        "1.0.0"
+#define SF_VERSION        "1.0.1"
 #define SF_CODENAME       "SpectraForge"
 #define SF_DEFAULT_AP_SSID "SpectraForge"
 #define SF_DEFAULT_AP_PASS "spectraforge"
@@ -13,8 +13,10 @@
 // Stock-radio IQ dump engine (undocumented debug path, cf. ESP-SDR / ESPARGOS).
 // Enabled by default but runtime self-tested: any failure permanently falls
 // back to WiFi-promiscuous + BLE imaging on that boot (see StockRadio).
+// OFF by default: the capture bank is not reserved from the heap, so a dump can
+// overwrite live memory. Opt in with -DENABLE_IQ_DUMP=1 for bench work only.
 #ifndef ENABLE_IQ_DUMP
-#define ENABLE_IQ_DUMP 1
+#define ENABLE_IQ_DUMP 0
 #endif
 
 // Auto-detect both external radios on every boot; user can override in the

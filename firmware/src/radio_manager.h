@@ -16,7 +16,7 @@ class RadioManager {
   IRadioBackend* backend(RadioId id);
   IRadioBackend* bestForBand(uint32_t freqHz);
   bool scan(RadioId id, uint32_t fMin, uint32_t fMax, uint16_t steps,
-            std::vector<SpectrumPoint>& out);
+            std::vector<SpectrumPoint>& out, IRadioBackend** used = nullptr);
   bool classify(RadioId id, SignalClassification& out);
   bool transmit(RadioId id, const uint8_t* data, size_t len, uint32_t freqHz);
   // Force-refresh detection (dashboard "Re-detect radios" button).

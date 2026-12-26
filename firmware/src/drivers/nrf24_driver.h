@@ -38,7 +38,7 @@ class Nrf24Driver : public IRadioBackend {
   uint8_t cmd(uint8_t c);
   static uint8_t freqToChannel(uint32_t hz) {
     // channels: 2400 + ch MHz, ch 0..125
-    int64_t ch = (int64_t)((hz - 2400000000ULL) / 1000000ULL);
+    int64_t ch = ((int64_t)hz - 2400000000LL) / 1000000LL;
     if (ch < 0) ch = 0; if (ch > 125) ch = 125;
     return (uint8_t)ch;
   }

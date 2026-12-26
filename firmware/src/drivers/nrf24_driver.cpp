@@ -79,7 +79,8 @@ bool Nrf24Driver::detect() {
 bool Nrf24Driver::begin() {
   if (!_present) return false;
   _spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
-  wr(NRF_CONFIG, 0x0C);       // CRC 2-byte, PWR_UP, RX mode cleared initially
+  wr(NRF_CONFIG, 0x0E);       // CRC 2-byte, PWR_UP, PTX standby
+  delay(5);                   // power-down -> standby settle
   wr(NRF_EN_AA, 0x01);
   wr(NRF_EN_RXADDR, 0x01);
   wr(NRF_SETUP_AW, 0x03);     // 5-byte addresses
@@ -113,14 +114,15 @@ bool Nrf24Driver::scan(uint32_t freqMinHz, uint32_t freqMaxHz, uint16_t steps,
   out.clear();
   out.reserve(steps);
   // RX mode on, CE high → RPD indicates carrier > -64 dBm on current channel.
-  wr(NRF_CONFIG, 0x0D);
-  digitalWrite(_ce, HIGH);
-  delay(1);
+  wr(NRF_CONFIG, 0x0F);  // PWR_UP + PRIM_RX
+  delay(2);
   for (uint16_t i = 0; i < steps; i++) {
     uint32_t f = freqMinHz + (uint64_t)(freqMaxHz - freqMinHz) * i / (steps > 1 ? (steps - 1) : 1);
     uint8_t ch = freqToChannel(f);
     wr(NRF_RF_CH, ch);
-    delayMicroseconds(130);
+    digitalWrite(_ce, HIGH);
+    delayMicroseconds(200);  // RX settle + RPD integration
+    digitalWrite(_ce, LOW);  // latches RPD for this channel
     uint8_t rpd = rd(NRF_RPD) & 0x01;
     SpectrumPoint p;
     p.freqHz = 2400000000UL + (uint32_t)ch * 1000000UL;

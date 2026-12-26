@@ -13,6 +13,7 @@ class WebServer {
   void loop();
   String localIp();
   uint16_t wsClients();
+  void broadcast(const String& json);
 
  private:
   AsyncWebServer _server{80};

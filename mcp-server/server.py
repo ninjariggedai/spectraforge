@@ -20,15 +20,17 @@ import os
 import sys
 import urllib.request
 import urllib.error
+import urllib.parse
 
 BASE = os.environ.get("SPECTRAFORGE_URL", "http://192.168.4.1").rstrip("/")
 
 
 def http(method, path, body=None, timeout=30):
-    data = json.dumps(body).encode() if body is not None else None
+    # Form-encoded "body=<json>" is readable by every firmware release.
+    data = urllib.parse.urlencode({"body": json.dumps(body)}).encode() if body is not None else None
     req = urllib.request.Request(
         BASE + path, data=data, method=method,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -43,15 +45,15 @@ def tool_list_radios(_args):
 
 def tool_scan_band(args):
     return http("POST", "/api/scan", {
-        "radio": args.get("radio", 0),
-        "fMinMHz": args.get("fMinMHz", 2400),
-        "fMaxMHz": args.get("fMaxMHz", 2500),
-        "steps": args.get("steps", 96),
+        "radio": int(args.get("radio", 0)),
+        "fMinMHz": float(args.get("fMinMHz", 2400)),
+        "fMaxMHz": float(args.get("fMaxMHz", 2500)),
+        "steps": int(args.get("steps", 96)),
     }, timeout=60)
 
 
 def tool_classify(args):
-    return http("POST", "/api/classify", {"radio": args.get("radio", 0)})
+    return http("POST", "/api/classify", {"radio": int(args.get("radio", 0))})
 
 
 def tool_estimate_range(args):

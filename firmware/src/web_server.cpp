@@ -13,9 +13,10 @@ extern RadioManager g_radios;
 extern AiAgent g_ai;
 static WebServer* g_serverPtr = nullptr;
 
-static String spectrumJson(const std::vector<SpectrumPoint>& pts, bool calibrated, const String& radioName) {
+static String spectrumJson(const std::vector<SpectrumPoint>& pts, bool calibrated, const String& radioName, uint32_t seq) {
   JsonDocument d;
   d["type"] = "spectrum";
+  d["seq"] = seq;
   d["radio"] = radioName;
   d["calibrated"] = calibrated;
   JsonArray a = d["points"].to<JsonArray>();
@@ -45,6 +46,27 @@ static void addCorsHeaders(AsyncWebServerRequest* req, AsyncWebServerResponse* r
   res->addHeader("Access-Control-Allow-Private-Network", "true");
   res->addHeader("Vary", "Origin");
 }
+
+// Request bodies arrive two ways: form-encoded "body=<json>" is parsed into a
+// POST parameter by the library; raw application/json is only delivered to a
+// body callback (and is silently dropped without one).
+static const size_t kMaxBody = 4096;
+static void collectBody(AsyncWebServerRequest* req, uint8_t* data, size_t len,
+                        size_t index, size_t total) {
+  if (total > kMaxBody) return;
+  if (index == 0) req->_tempObject = calloc(total + 1, 1);  // freed with the request
+  if (req->_tempObject && index + len <= total) memcpy((char*)req->_tempObject + index, data, len);
+}
+static String requestBody(AsyncWebServerRequest* req) {
+  if (req->hasParam("body", true)) return req->getParam("body", true)->value();
+  if (req->_tempObject) return String((const char*)req->_tempObject);
+  return String();
+}
+
+// Set by handlers; acted on in loop() so the HTTP response gets out first.
+static volatile uint32_t g_rebootAt = 0;
+static uint32_t g_scanSeq = 0;
+static bool g_otaOk = false;  // true only after a complete, verified image
 
 static void sendJson(AsyncWebServerRequest* req, int code, const String& json) {
   AsyncWebServerResponse* res = req->beginResponse(code, "application/json", json);
@@ -122,6 +144,8 @@ void WebServer::begin() {
     d["freeHeap"] = ESP.getFreeHeap();
     d["uptimeSec"] = millis() / 1000;
     d["flashMB"] = ESP.getFlashChipSize() / (1024 * 1024);
+    File vf = SPIFFS.open("/webapp/version.txt", "r");
+    if (vf) { String v = vf.readString(); v.trim(); d["dashboard"] = v; vf.close(); }
     String s; serializeJson(d, s);
     sendJson(req, 200, s);
   });
@@ -138,8 +162,7 @@ void WebServer::begin() {
   // ── Scan ──
   _server.on("/api/scan", HTTP_POST, [](AsyncWebServerRequest* req) {
     JsonDocument body;
-    String payload;
-    if (req->hasParam("body", true)) payload = req->getParam("body", true)->value();
+    String payload = requestBody(req);
     if (payload.isEmpty() || deserializeJson(body, payload)) {
       sendJson(req, 400, "{\"ok\":false,\"error\":\"invalid JSON\"}");
       return;
@@ -149,20 +172,21 @@ void WebServer::begin() {
     uint32_t fMax = (uint32_t)((body["fMaxMHz"] | 2500.0f) * 1e6f);
     uint16_t steps = (uint16_t)(body["steps"] | 96);
     if (steps > 256) steps = 256;
+    if (steps < 2) steps = 2;
     if (fMax <= fMin) { sendJson(req, 400, "{\"ok\":false,\"error\":\"fMax must exceed fMin\"}"); return; }
     std::vector<SpectrumPoint> spec;
-    bool ok = g_radios.scan(id, fMin, fMax, steps, spec);
-    if (!ok) { sendJson(req, 200, "{\"ok\":false,\"error\":\"scan failed on all radios\"}"); return; }
-    bool calib = false;
-    IRadioBackend* b = g_radios.backend(id);
-    if (b) calib = b->info().calibratedDbm;
-    sendJson(req, 200, spectrumJson(spec, calib, b ? b->info().name : "auto"));
-  });
+    IRadioBackend* used = nullptr;
+    bool ok = g_radios.scan(id, fMin, fMax, steps, spec, &used);
+    if (!ok || !used) { sendJson(req, 200, "{\"ok\":false,\"error\":\"no detected radio covers that band - check module wiring, then Re-detect\"}"); return; }
+    RadioInfo info = used->info();
+    String out = spectrumJson(spec, info.calibratedDbm, info.name, ++g_scanSeq);
+    if (g_serverPtr) g_serverPtr->broadcast(out);  // keep all dashboards in step
+    sendJson(req, 200, out);
+  }, nullptr, collectBody);
 
   // ── Classify ──
   _server.on("/api/classify", HTTP_POST, [](AsyncWebServerRequest* req) {
-    JsonDocument body; String payload;
-    if (req->hasParam("body", true)) payload = req->getParam("body", true)->value();
+    JsonDocument body; String payload = requestBody(req);
     if (!payload.isEmpty()) deserializeJson(body, payload);
     RadioId id = (RadioId)(int)(body["radio"] | 0);
     SignalClassification c;
@@ -176,12 +200,11 @@ void WebServer::begin() {
     } else d["error"] = "classification failed";
     String s; serializeJson(d, s);
     sendJson(req, 200, s);
-  });
+  }, nullptr, collectBody);
 
   // ── Transmit test ──
   _server.on("/api/transmit", HTTP_POST, [](AsyncWebServerRequest* req) {
-    JsonDocument body; String payload;
-    if (req->hasParam("body", true)) payload = req->getParam("body", true)->value();
+    JsonDocument body; String payload = requestBody(req);
     if (payload.isEmpty() || deserializeJson(body, payload)) {
       sendJson(req, 400, "{\"ok\":false,\"error\":\"invalid JSON\"}"); return;
     }
@@ -190,7 +213,7 @@ void WebServer::begin() {
     String text = body["payload"] | "SPECTRAFORGE-TEST";
     bool ok = g_radios.transmit(id, (const uint8_t*)text.c_str(), text.length(), freq);
     sendJson(req, 200, ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"transmit failed\"}");
-  });
+  }, nullptr, collectBody);
 
   // ── Imaging modes ──
   auto imagingHandler = [](const char* mode) {
@@ -259,14 +282,19 @@ void WebServer::begin() {
     sendJson(req, 200, out);
   });
   _server.on("/api/settings", HTTP_POST, [](AsyncWebServerRequest* req) {
-    JsonDocument body; String payload;
-    if (req->hasParam("body", true)) payload = req->getParam("body", true)->value();
+    JsonDocument body; String payload = requestBody(req);
     if (payload.isEmpty() || deserializeJson(body, payload)) {
       sendJson(req, 400, "{\"ok\":false,\"error\":\"invalid JSON\"}"); return;
     }
     Settings& s = Settings::instance();
-    if (body["apSsid"]) s.setAp(body["apSsid"] | s.apSsid(), body["apPass"] | s.apPass());
-    if (body["staSsid"]) s.setSta(body["staSsid"] | s.staSsid(), body["staPass"] | s.staPass());
+    String apSsid = body["apSsid"] | s.apSsid();
+    String apPass = body["apPass"] | s.apPass();
+    if (apSsid.isEmpty()) apSsid = s.apSsid();
+    if (apSsid.length() > 32 || apPass.length() < 8 || apPass.length() > 63) {
+      sendJson(req, 400, "{\"ok\":false,\"error\":\"AP name max 32 characters, password 8-63\"}"); return;
+    }
+    s.setAp(apSsid, apPass);
+    if (!body["staSsid"].isNull()) s.setSta(body["staSsid"] | s.staSsid(), body["staPass"] | s.staPass());
     uint8_t cc = body["cc1101Mode"] | s.cc1101Mode();
     uint8_t nrf = body["nrf24Mode"] | s.nrf24Mode();
     if (cc > 2) cc = 2; if (nrf > 2) nrf = 2;
@@ -275,19 +303,18 @@ void WebServer::begin() {
             body["aiApiKey"] | s.aiApiKey(),
             body["aiModel"] | s.aiModel(),
             body["aiEnabled"] | s.aiEnabled());
-    if (body["watchdog"]) s.setWatchdog(body["watchdog"] | s.watchdogEnabled());
-    if (body["telemetry"]) s.setTelemetry(body["telemetry"] | s.telemetryEnabled());
+    if (!body["watchdog"].isNull()) s.setWatchdog(body["watchdog"] | s.watchdogEnabled());
+    if (!body["telemetry"].isNull()) s.setTelemetry(body["telemetry"] | s.telemetryEnabled());
     s.save();
     sendJson(req, 200, "{\"ok\":true}");
-  });
+  }, nullptr, collectBody);
 
   // ── AI agent ──
   _server.on("/api/ai/status", HTTP_GET, [](AsyncWebServerRequest* req) {
     sendJson(req, 200, g_ai.statusJson());
   });
   _server.on("/api/ai/ask", HTTP_POST, [](AsyncWebServerRequest* req) {
-    JsonDocument body; String payload;
-    if (req->hasParam("body", true)) payload = req->getParam("body", true)->value();
+    JsonDocument body; String payload = requestBody(req);
     if (payload.isEmpty() || deserializeJson(body, payload)) {
       sendJson(req, 400, "{\"ok\":false,\"error\":\"invalid JSON\"}"); return;
     }
@@ -309,32 +336,35 @@ void WebServer::begin() {
     else d["error"] = res.error;
     String out; serializeJson(d, out);
     sendJson(req, 200, out);
-  });
+  }, nullptr, collectBody);
 
-  // ── OTA upload (raw firmware.bin body) ──
+  // ── OTA upload (multipart/form-data file) ──
   _server.on("/api/ota", HTTP_POST,
     [](AsyncWebServerRequest* req) {
-      req->send(200, "application/json", "{\"ok\":true,\"rebooting\":true}");
+      bool ok = g_otaOk;
+      g_otaOk = false;
+      sendJson(req, ok ? 200 : 400, ok ? "{\"ok\":true,\"rebooting\":true}"
+                                        : "{\"ok\":false,\"error\":\"firmware rejected\"}");
+      if (ok) g_rebootAt = millis() + 800;
     },
     [](AsyncWebServerRequest* req, String filename, size_t index, uint8_t* data, size_t len, bool final) {
-      (void)filename;
+      (void)req; (void)filename;
       if (!index) {
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) { Update.end(false); return; }
+        g_otaOk = false;
+        Update.abort();
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) return;
       }
-      if (Update.write(data, len) != len) { Update.end(false); return; }
+      if (!Update.hasError() && Update.write(data, len) != len) return;
       if (final) {
-        if (!Update.end(true)) { Serial.println("[ota] failed"); return; }
-        Serial.println("[ota] success — rebooting");
-        delay(300);
-        ESP.restart();
+        g_otaOk = !Update.hasError() && Update.end(true);
+        if (!g_otaOk) Serial.println("[ota] failed");
       }
     });
 
   // ── Restart ──
   _server.on("/api/restart", HTTP_POST, [](AsyncWebServerRequest* req) {
-    req->send(200, "application/json", "{\"ok\":true}");
-    delay(400);
-    ESP.restart();
+    sendJson(req, 200, "{\"ok\":true}");
+    g_rebootAt = millis() + 800;
   });
 
   _server.begin();
@@ -345,7 +375,10 @@ void WebServer::begin() {
 void WebServer::loop() {
   if (!_begun) return;
   _ws.cleanupClients();
+  if (g_rebootAt && (int32_t)(millis() - g_rebootAt) >= 0) ESP.restart();
 }
+
+void WebServer::broadcast(const String& json) { _ws.textAll(json); }
 
 String WebServer::localIp() { return WiFi.localIP().toString(); }
 uint16_t WebServer::wsClients() { return (uint16_t)_ws.count(); }

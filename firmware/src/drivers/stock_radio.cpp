@@ -80,8 +80,7 @@ uint32_t StockRadio::iqSampleRate(uint8_t rateCode) const {
 bool StockRadio::detect() { return true; }  // the chip is its own radio
 
 bool StockRadio::begin() {
-  WiFi.mode(WIFI_MODE_APSTA);
-  WiFi.disconnect(true);
+  WiFi.mode(WIFI_MODE_APSTA);  // do not disconnect: that drops the STA uplink
   _begun = true;
 #if ENABLE_IQ_DUMP
   if (sf_iqFaultLatched()) {
@@ -229,10 +228,14 @@ bool StockRadio::wifiSurveyScan(uint32_t fMin, uint32_t fMax, uint16_t steps,
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_promiscuous_rx_cb(wifiPromiscCb);
   g_wifiSniffing = true;
+  uint8_t homeChannel = 1;
+  wifi_second_chan_t homeSecond = WIFI_SECOND_CHAN_NONE;
+  esp_wifi_get_channel(&homeChannel, &homeSecond);
   for (int ch = 1; ch <= 13; ch++) {
     esp_wifi_set_channel((uint8_t)ch, WIFI_SECOND_CHAN_NONE);
-    delay(120);
+    delay(60);  // short enough that dashboard clients stay associated
   }
+  esp_wifi_set_channel(homeChannel, homeSecond);
   esp_wifi_set_promiscuous(false);
   g_wifiSniffing = false;
   for (int ch = 1; ch <= 13; ch++) {

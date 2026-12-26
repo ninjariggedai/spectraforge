@@ -76,7 +76,9 @@ void Cc1101Driver::waitReady() {
 
 uint8_t Cc1101Driver::readReg(uint8_t addr) {
   csLow();
-  _spi->transfer(addr | 0x80);
+  // Addresses 0x30-0x3D are status registers only with the burst bit set;
+  // without it the same byte is a command strobe and the chip is never found.
+  _spi->transfer(addr | (addr >= 0x30 ? 0xC0 : 0x80));
   uint8_t v = _spi->transfer(0x00);
   csHigh();
   return v;
@@ -240,6 +242,8 @@ bool Cc1101Driver::receivePacket(std::vector<uint8_t>& out, uint32_t timeoutMs) 
 bool Cc1101Driver::classify(SignalClassification& out) {
   if (!_present || !_begun) return false;
   // Heuristic: sample RSSI + packet sync success at current tuning.
+  strobe(CC1101_CMD_SRX);
+  delay(2);  // RSSI is only meaningful while receiving
   int8_t dbm = rssiDbm();
   std::vector<uint8_t> pkt;
   bool got = receivePacket(pkt, 300);
@@ -271,7 +275,7 @@ bool Cc1101Driver::transmit(const uint8_t* data, size_t len, uint32_t freqHz) {
   setFreqRegs(freqHz);
   strobe(CC1101_CMD_SFTX);
   csLow();
-  _spi->transfer(CC1101_FIFO_TX | 0x80);
+  _spi->transfer(CC1101_FIFO_TX | 0x40);  // burst write
   _spi->transfer((uint8_t)len);
   for (size_t i = 0; i < len; i++) _spi->transfer(data[i]);
   csHigh();
