@@ -18,6 +18,18 @@ confirmed blueprint features.
 6. Architecture/feature docs: imaging modes, device-hosted PWA dashboard,
    AI agents (on-device + MCP server), failover/redundancy behavior.
 7. Safety/legal section: receive/transmit rules, lawful TX policy, limits.
+8. Standalone installable dashboard PWA (separate download + hosted copy):
+   anyone can install it to a home screen/desktop, point it at their board
+   (default `http://192.168.4.1`), and it auto-updates via a service worker
+   (background update check on launch/hourly, one-tap reload to apply).
+   Canonical sources live in `pwa/`; `tools/build_pwa.py` stamps the
+   version and emits `public/app/` (hosted, HTTPS-installable) plus a
+   downloadable zip for self-hosting on `http://localhost` (a secure
+   context that may also call the plain-HTTP board). Honest constraint:
+   browsers block HTTPS pages from calling the HTTP board (mixed content),
+   so the hosted copy is installable/auto-updating but the localhost copy
+   (or the board-served page) is the fully functional path to a board.
+   Firmware therefore sends CORS + Private-Network-Access headers.
 
 ## Constraints
 - Static site (no server/database needed); firmware .bin files are static

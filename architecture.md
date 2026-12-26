@@ -10,6 +10,24 @@ Dev/preview serving: `python3 -m http.server` declared via
 Pages (stable URLs): `/` landing + flasher, `/docs/` architecture &
 features, `/wiring/` pin tables, `/downloads/` releases.
 
+## Installable dashboard PWA (`/app/`)
+Canonical dashboard sources live in `pwa/` (also synced into the firmware
+SPIFFS webapp, where the same relative-path build works at the device root).
+`tools/build_pwa.py` stamps `pwa/version.txt` into the service worker and
+emits: the hosted copy at `public/app/` (GitHub Pages, HTTPS → installable,
+auto-updating) and `downloads/SpectraForge-PWA.zip` for self-hosting.
+The app resolves its board address as: `?device=` param (saved) → saved
+setting → self when served by the board → `http://192.168.4.1`; API and
+WebSocket calls are made against that base. Service worker: versioned
+cache, network-first shell (updates land immediately when online),
+background update checks on launch/hourly/visibility change, and a
+"reload to update" toast (no silent mid-scan reloads). Browsers block
+HTTPS pages from calling the plain-HTTP board (mixed content), so the
+hosted copy cannot drive a board directly; the downloadable copy served
+from `http://localhost` (secure context, http→http) is the functional
+installable path, enabled by CORS + Private-Network-Access headers the
+firmware now sends on every response.
+
 ## Design
 - **Design Movement**: dark laboratory instrument aesthetic — spectrum-
   analyzer meets mission-control console.

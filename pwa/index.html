@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#0ea5e9"/>
+<title>SpectraForge — Multi-Radio SDR Dashboard</title>
+<link rel="manifest" href="manifest.webmanifest"/>
+<link rel="stylesheet" href="styles.css"/>
+<link rel="icon" href="icon-192.png"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">SF</div>
+    <div>
+      <h1>SpectraForge</h1>
+      <p id="chipLine">ESP32 multi-radio SDR · <span id="connState">connecting…</span></p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="wsBadge" class="badge warn">WS …</span>
+    <button id="btnUpdate" class="btn primary" hidden>Reload to update</button>
+    <button id="btnRedetect" class="btn ghost">Re-detect radios</button>
+    <button id="btnInstallPwa" class="btn primary" hidden>Install app</button>
+  </div>
+</header>
+<div id="connBanner" class="conn-banner" hidden>
+  <span id="connBannerText">Not connected to a board yet.</span>
+  <span class="conn-banner-actions">
+    <label class="conn-banner-label">Board <input id="bannerDevice" type="text" inputmode="url" placeholder="http://192.168.4.1"/></label>
+    <button id="btnBannerSave" class="btn primary" type="button">Connect</button>
+    <a class="btn ghost" href="install.html">Install help</a>
+  </span>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="live" role="tab">Live Spectrum</button>
+  <button class="tab" data-tab="radios" role="tab">Radios</button>
+  <button class="tab" data-tab="imaging" role="tab">Imaging</button>
+  <button class="tab" data-tab="agent" role="tab">AI Agent</button>
+  <button class="tab" data-tab="settings" role="tab">Settings</button>
+</nav>
+
+<main>
+  <!-- LIVE -->
+  <section id="tab-live" class="panel active">
+    <div class="card">
+      <div class="card-head">
+        <h2>Spectrum / Waterfall</h2>
+        <div class="controls">
+          <label>Radio
+            <select id="liveRadio">
+              <option value="0">Stock antenna</option>
+              <option value="1">CC1101 sub-GHz</option>
+              <option value="2">nRF24 2.4 GHz</option>
+            </select>
+          </label>
+          <label>Mode
+            <select id="liveMode">
+              <option value="spectrum">Spectrum</option>
+              <option value="waterfall">Waterfall</option>
+            </select>
+          </label>
+          <button id="btnScan" class="btn primary">Scan now</button>
+          <button id="btnClassify" class="btn">Classify signal</button>
+        </div>
+      </div>
+      <canvas id="spectrumCanvas" width="960" height="360"></canvas>
+      <canvas id="waterfallCanvas" width="960" height="220" hidden></canvas>
+      <div class="readout">
+        <span>Peak <b id="roPeak">—</b></span>
+        <span>Mean <b id="roMean">—</b></span>
+        <span>Occupancy <b id="roOcc">—</b></span>
+        <span id="roClassify" class="muted">No classification yet</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Band presets</h3>
+      <div class="preset-row" id="presetRow">
+        <button class="chip" data-fmin="2400" data-fmax="2500" data-radio="0">2.4 GHz ISM (stock)</button>
+        <button class="chip" data-fmin="2400" data-fmax="2525" data-radio="2">2.4 GHz (nRF24)</button>
+        <button class="chip" data-fmin="300" data-fmax="928" data-radio="1">Sub-GHz full (CC1101)</button>
+        <button class="chip" data-fmin="433" data-fmax="434" data-radio="1">433 MHz ISM</button>
+        <button class="chip" data-fmin="863" data-fmax="870" data-radio="1">868 MHz SRD</button>
+        <button class="chip" data-fmin="902" data-fmax="928" data-radio="1">915 MHz ISM</button>
+        <button class="chip" data-fmin="1850" data-fmax="2700" data-radio="0">Stock extended (IQ)</button>
+      </div>
+      <div class="grid2">
+        <label>Freq min (MHz) <input id="fMin" type="number" step="0.1" value="2400"/></label>
+        <label>Freq max (MHz) <input id="fMax" type="number" step="0.1" value="2500"/></label>
+        <label>Steps <input id="steps" type="number" min="8" max="256" value="96"/></label>
+        <label>Center (MHz) <input id="fCenter" type="number" step="0.1" value="2437"/></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- RADIOS -->
+  <section id="tab-radios" class="panel">
+    <div class="card">
+      <h2>Detected radios</h2>
+      <p class="muted">Auto-detection runs at boot on the shared SPI bus. Override per-radio in Settings, then tap “Re-detect radios”.</p>
+      <div id="radioCards" class="radio-grid"></div>
+    </div>
+    <div class="card">
+      <h3>Transmit test (ISM / sub-GHz only)</h3>
+      <p class="muted">Sends a short test packet via the selected radio. Stock radio sends a raw 802.11 data frame.</p>
+      <div class="grid2">
+        <label>Radio
+          <select id="txRadio"><option value="0">Stock</option><option value="1">CC1101</option><option value="2">nRF24</option></select>
+        </label>
+        <label>Frequency (MHz) <input id="txFreq" type="number" step="0.1" value="433.92"/></label>
+        <label>Payload (text) <input id="txPayload" type="text" value="SPECTRAFORGE-TEST"/></label>
+      </div>
+      <button id="btnTx" class="btn primary">Transmit test packet</button>
+      <span id="txResult" class="muted"></span>
+    </div>
+  </section>
+
+  <!-- IMAGING -->
+  <section id="tab-imaging" class="panel">
+    <div class="card">
+      <h2>Radio imaging modes</h2>
+      <p class="muted">Fusion panorama merges CC1101 sub-GHz + stock/nRF24 2.4 GHz occupancy into one 300 MHz–2.7 GHz view.</p>
+      <div class="preset-row">
+        <button class="btn imaging-btn" data-mode="channel-heatmap">Channel heatmap</button>
+        <button class="btn imaging-btn" data-mode="subghz-survey">Sub-GHz survey</button>
+        <button class="btn imaging-btn" data-mode="fusion">Fusion panorama</button>
+        <button class="btn imaging-btn" data-mode="rssi-ranging">RSSI ranging demo</button>
+      </div>
+      <canvas id="imagingCanvas" width="960" height="300"></canvas>
+      <pre id="imagingText" class="logbox">Pick an imaging mode to render.</pre>
+    </div>
+  </section>
+
+  <!-- AI AGENT -->
+  <section id="tab-agent" class="panel">
+    <div class="card">
+      <h2>RF intelligence agent</h2>
+      <p class="muted">Physics-aware agent with MCP-style tools (<code>list_radios</code>, <code>scan_band</code>, <code>classify_signal</code>, <code>estimate_range</code>). Configure endpoint + API key in Settings. Works with OpenAI, OpenRouter, or any OpenAI-compatible gateway.</p>
+      <div id="aiStatus" class="muted">Checking agent status…</div>
+      <div id="aiChat" class="chat"></div>
+      <form id="aiForm" class="ai-form">
+        <input id="aiInput" type="text" placeholder="Ask: scan 433 MHz and classify what you find…" autocomplete="off"/>
+        <button class="btn primary" type="submit">Ask agent</button>
+      </form>
+      <div class="preset-row">
+        <button class="chip ai-preset">What radios are available and what bands can they cover?</button>
+        <button class="chip ai-preset">Survey the 2.4 GHz band and classify the strongest emitter</button>
+        <button class="chip ai-preset">Scan 433 MHz, estimate the transmitter distance from RSSI</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="panel">
+    <div class="card">
+      <h2>Settings &amp; configuration</h2>
+      <form id="settingsForm">
+        <fieldset>
+          <legend>Dashboard access point</legend>
+          <div class="grid2">
+            <label>AP SSID <input id="setApSsid" type="text"/></label>
+            <label>AP password <input id="setApPass" type="password"/></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Board address (this device only)</legend>
+          <p class="muted">Where this browser/app reaches your board. Saved only on this phone/computer — not sent to the board. Default: <code>http://192.168.4.1</code>.</p>
+          <div class="grid2">
+            <label>Board address <input id="setDeviceBase" type="text" inputmode="url" placeholder="http://192.168.4.1"/></label>
+            <label>App version <input id="setPwaVersion" type="text" readonly/></label>
+          </div>
+          <p class="muted" id="deviceBaseStatus"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Uplink Wi-Fi (for AI API + OTA)</legend>
+          <div class="grid2">
+            <label>SSID <input id="setStaSsid" type="text"/></label>
+            <label>Password <input id="setStaPass" type="password"/></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Radio detection overrides</legend>
+          <div class="grid2">
+            <label>CC1101
+              <select id="setCcMode"><option value="0">Auto-detect</option><option value="1">Force present</option><option value="2">Force absent</option></select>
+            </label>
+            <label>nRF24L01+
+              <select id="setNrfMode"><option value="0">Auto-detect</option><option value="1">Force present</option><option value="2">Force absent</option></select>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>AI agent (OpenAI-compatible)</legend>
+          <div class="grid2">
+            <label>Enable agent <input id="setAiEnabled" type="checkbox"/></label>
+            <label>Base URL <input id="setAiBase" type="url" placeholder="https://openrouter.ai/api/v1"/></label>
+            <label>API key <input id="setAiKey" type="password" placeholder="sk-… (stored on device only)"/></label>
+            <label>Model <input id="setAiModel" type="text" placeholder="openai/gpt-4o-mini"/></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Redundancy</legend>
+          <div class="grid2">
+            <label>Watchdog supervisor <input id="setWatchdog" type="checkbox"/></label>
+            <label>Live telemetry stream <input id="setTelemetry" type="checkbox"/></label>
+          </div>
+          <p class="muted">If the IQ dump engine or a radio faults, SpectraForge fails over automatically (stock IQ → WiFi/BLE survey; dead SPI radio → remaining healthy radio) and keeps the dashboard alive.</p>
+        </fieldset>
+        <button class="btn primary" type="submit">Save settings</button>
+        <span id="settingsResult" class="muted"></span>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Firmware update (OTA)</h3>
+      <p class="muted">Upload a compiled <code>firmware.bin</code> for this board. Dual OTA partitions roll back automatically on boot failure.</p>
+      <input id="otaFile" type="file" accept=".bin"/>
+      <button id="btnOta" class="btn">Upload &amp; reboot</button>
+      <span id="otaResult" class="muted"></span>
+      <h3>Device</h3>
+      <pre id="deviceInfo" class="logbox">Loading…</pre>
+      <button id="btnRestart" class="btn danger">Restart device</button>
+    </div>
+  </section>
+</main>
+<footer class="footer">SpectraForge <span id="fwVersion"></span> · Stock-antenna IQ SDR + CC1101 + nRF24 · Transmit restricted to lawful ISM/sub-GHz use.</footer>
+<script src="app.js"></script>
+</body>
+</html>

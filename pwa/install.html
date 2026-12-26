@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#0ea5e9"/>
+<title>Install the SpectraForge app</title>
+<link rel="icon" href="icon-192.png"/>
+<style>
+  :root{--bg:#070b14;--panel:#0d1526;--line:#1e2b47;--text:#e6eefc;--muted:#8ea3c3;--accent:#0ea5e9;--accent2:#22d3ee;--good:#34d399}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:28px 18px 48px}
+  .logo{width:56px;height:56px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:800;color:#04121f;font-size:22px}
+  h1{font-size:26px;margin:14px 0 6px}
+  .lede{color:var(--muted);line-height:1.55;margin:0 0 18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0}
+  .card h2{margin:0 0 8px;font-size:17px}
+  .card p,.card li{color:var(--muted);line-height:1.55;font-size:14px}
+  .card ul{margin:6px 0;padding-left:20px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  input{flex:1;min-width:220px;background:#111c33;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px 12px;font-size:15px}
+  .btn{background:var(--accent);border:1px solid var(--accent);color:#04121f;font-weight:700;border-radius:9px;padding:10px 16px;cursor:pointer;font-size:15px;text-decoration:none;display:inline-block}
+  .btn.secondary{background:transparent;color:var(--text);border-color:var(--line);font-weight:600}
+  .btn:disabled{opacity:.5;cursor:wait}
+  .ok{color:var(--good);font-weight:600}
+  .warn{color:#fbbf24}
+  code{background:#111c33;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="logo">SF</div>
+  <h1>Install SpectraForge</h1>
+  <p class="lede">The SpectraForge dashboard as an app: install it once on your phone or computer, connect to your board's Wi-Fi (<code>SpectraForge</code>, password <code>spectraforge</code>), and it controls the ESP32 from your home screen. It checks for updates automatically and applies them on the next launch — no reinstalls.</p>
+
+  <div class="card">
+    <h2>1 · Point the app at your board</h2>
+    <p>Most boards answer at <code>http://192.168.4.1</code>. If yours uses a different address (custom AP IP or a hostname on your LAN), set it here — it is saved on this device only.</p>
+    <div class="row">
+      <input id="deviceInput" type="url" inputmode="url" placeholder="http://192.168.4.1"/>
+      <button class="btn" id="saveDeviceBtn" type="button">Save board address</button>
+    </div>
+    <p id="deviceStatus" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn secondary" id="testBtn" type="button">Test connection</button>
+      <span id="testStatus" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Install the app</h2>
+    <p id="installHelp">Looking for the install button…</p>
+    <div class="row">
+      <button class="btn" id="btnInstallPwa" type="button" hidden>Install SpectraForge</button>
+      <a class="btn" href="./" id="openAppLink">Open the dashboard</a>
+    </div>
+    <p class="mono" id="pwaVersionLine"></p>
+  </div>
+
+  <div class="card">
+    <h2>Good to know</h2>
+    <ul>
+      <li><b>Updates are automatic.</b> The app checks for a new version when it opens and at least hourly while open. When one is ready it asks before reloading, so a scan in progress is never interrupted.</li>
+      <li><b>Stay connected to the board.</b> Join the board's <code>SpectraForge</code> Wi-Fi network first; live data flows over it.</li>
+      <li><b>Hosted vs. downloaded copy.</b> This hosted copy installs everywhere, but browsers won't let an HTTPS page talk to the board's plain-HTTP address. For full board control from an installed app, use the <a href="../downloads/">downloadable PWA</a> served from <code>http://localhost</code> on your own machine — the board allows those calls.</li>
+      <li><b>Offline shell.</b> Once installed, the dashboard shell opens instantly even before the board answers; live controls reconnect automatically.</li>
+    </ul>
+  </div>
+</main>
+<script>
+(function () {
+  "use strict";
+  var KEY = "sf.deviceBase";
+  var input = document.getElementById("deviceInput");
+  var saved = "";
+  try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
+  if (saved) input.value = saved;
+
+  function normalize(v) {
+    v = (v || "").trim();
+    if (!v) return "";
+    if (!/^https?:\/\//i.test(v)) v = "http://" + v;
+    return v.replace(/\/+$/, "");
+  }
+
+  var status = document.getElementById("deviceStatus");
+  document.getElementById("saveDeviceBtn").addEventListener("click", function () {
+    var v = normalize(input.value);
+    try {
+      if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY);
+    } catch (e) {}
+    input.value = v;
+    status.innerHTML = v
+      ? '<span class="ok">Saved.</span> The dashboard will talk to <code>' + v + '</code>.'
+      : "Cleared — the dashboard will use its default board address.";
+    document.getElementById("openAppLink").href = v ? "./index.html?device=" + encodeURIComponent(v) : "./";
+  });
+
+  var testStatus = document.getElementById("testStatus");
+  document.getElementById("testBtn").addEventListener("click", function () {
+    var base = normalize(input.value) || "http://192.168.4.1";
+    testStatus.textContent = "Testing " + base + " …";
+    fetch(base + "/api/info", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (info) {
+        testStatus.innerHTML = '<span class="ok">Connected ✓</span> ' + (info.chip || "SpectraForge") + " v" + (info.version || "?") + " at " + base;
+      })
+      .catch(function () {
+        testStatus.innerHTML = '<span class="warn">No answer.</span> Join the board Wi-Fi (<code>SpectraForge</code>) first, then test again.';
+      });
+  });
+
+  var deferred = null;
+  var installBtn = document.getElementById("btnInstallPwa");
+  var help = document.getElementById("installHelp");
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferred = e;
+    installBtn.hidden = false;
+    help.textContent = "Your browser can install SpectraForge as an app — tap below.";
+  });
+  installBtn.addEventListener("click", function () {
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.then(function () {
+      deferred = null;
+      installBtn.hidden = true;
+      help.textContent = "Thanks! Find SpectraForge on your home screen / app list.";
+    });
+  });
+  window.addEventListener("appinstalled", function () {
+    installBtn.hidden = true;
+    help.innerHTML = '<span class="ok">Installed ✓</span> Open SpectraForge from your home screen.';
+  });
+  setTimeout(function () {
+    if (!deferred && !installBtn.hidden) return;
+    if (deferred) return;
+    var ua = navigator.userAgent || "";
+    if (/iphone|ipad|ipod/i.test(ua)) {
+      help.innerHTML = "On iPhone/iPad: tap <b>Share</b>, then <b>Add to Home Screen</b>.";
+    } else if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
+      help.innerHTML = '<span class="ok">You are already running the installed app ✓</span>';
+    } else {
+      help.innerHTML = "Use your browser menu: <b>Install app</b> / <b>Add to Home screen</b>. If it is missing, open this page in Chrome or Edge over HTTPS.";
+    }
+  }, 2500);
+
+  fetch("version.txt", { cache: "no-store" })
+    .then(function (r) { return r.text(); })
+    .then(function (v) {
+      document.getElementById("pwaVersionLine").textContent = "Dashboard app version: " + v.trim() + " · updates automatically";
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>
