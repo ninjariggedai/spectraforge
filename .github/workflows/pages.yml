@@ -41,7 +41,7 @@ jobs:
           core=~/.platformio/packages/framework-arduinoespressif32
           lib=firmware/.pio/libdeps/esp32-wroom32e
           {
-            grep -n -A14 'else if (_parsedLength == 0)' $lib/ESPAsyncWebServer/src/WebRequest.cpp
+            grep -n -B4 -A8 '_isPlainPost = true\|!_isPlainPost' $lib/ESPAsyncWebServer/src/WebRequest.cpp
             grep -n -E 'define (FSPI|HSPI|VSPI) ' $core/cores/esp32/esp32-hal-spi.h
             grep -n -A12 'sck == -1 && miso == -1' $core/libraries/SPI/src/SPI.cpp
             grep -n -E ' (SS|MOSI|MISO|SCK) *=' $core/variants/esp32c3/pins_arduino.h
