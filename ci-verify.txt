@@ -1,3 +1,28 @@
+198-        }
+199-      } else {
+200-        if (_parsedLength == 0) {
+201-          if (_contentType.startsWith(T_app_xform_urlencoded)) {
+202:            _isPlainPost = true;
+203-          } else if (_contentType == T_text_plain && isParamChar(((char *)buf)[0])) {
+204-            size_t i = 0;
+205-            char ch;
+206-            do {
+207-              ch = ((char *)buf)[i];
+208-            } while (i++ < len && isParamChar(ch));
+209-            if (i < len && ((char *)buf)[i - 1] == '=') {
+210:              _isPlainPost = true;
+211-            }
+212-          }
+213-        }
+214:        if (!_isPlainPost) {
+215-          // ESP_LOGD("AsyncWebServer", "_isPlainPost: %d, _handler: %p", _isPlainPost, _handler);
+216-          if (_handler) {
+217-            _handler->handleBody(this, (uint8_t *)buf, len, _parsedLength, _contentLength);
+218-          }
+219-          _parsedLength += len;
+220-        } else if (needParse) {
+221-          size_t i;
+222-          for (i = 0; i < len; i++) {
 29:#define FSPI  0
 30:#define HSPI  1
 32:#define FSPI  1 //SPI bus attached to the flash (can use the same data lines but different SS)
