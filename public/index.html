@@ -40,20 +40,19 @@
 <main class="wrap">
   <section id="flasher" class="reveal">
     <h2>Web flasher — no toolchain, no drivers</h2>
-    <p class="lede">Plug an ESP32-WROOM-32E or ESP32-C3 board into USB, click Install, and pick the serial port. The flasher auto-detects your chip family and writes the matching pre-compiled firmware — bootloader, partitions, app, and the SPIFFS dashboard image.</p>
+    <p class="lede">Plug an ESP32-WROOM-32E or ESP32-C3 board into USB, click Install, and pick the serial port. The flasher auto-detects your chip family and writes the matching pre-compiled firmware — bootloader, partitions, app, and the SPIFFS dashboard image. <b>Best on a computer</b> (Chrome/Edge Web Serial sees every board). On Android phones Chrome uses WebUSB instead, and Android often claims CP210x/CH340 boards for its own kernel serial driver before the browser picker can list them — native flashing apps don't hit that limit, which is why they find boards this page can't. If the picker says "No compatible devices found" on a phone, use a computer for the web flasher, or flash from the phone with a native ESP32 flashing app / Termux + esptool using the binaries on the <a href="/downloads/">Downloads page</a>.</p>
     <div class="card">
       <esp-web-install-button manifest="./manifest.json" id="installBtn"></esp-web-install-button>
       <div class="status" id="flasherStatus">Checking this browser…</div>
       <div class="progress"><div id="flasherBar"></div></div>
       <div id="flasherDiag" class="diag" hidden>
-        <p><b>Picker says "No compatible devices found"?</b> The picker only lists recognized USB-serial chips — this site's flasher now covers CP210x, CH340/CH341, FTDI, CDC-ACM and native-USB ESP32-C3 (Espressif 303A). If your board still doesn't appear:</p>
+        <p><b>Picker says "No compatible devices found"?</b> On Android this is usually not your board, cable, or this site's filter list (CP210x, CH340/CH341, FTDI, CDC-ACM and native-USB ESP32-C3 303A are all covered). Chrome on Android enumerates USB differently from native apps and often misses boards Android's kernel has already claimed. What works:</p>
         <ul>
-          <li><b>Close other serial apps first</b> (ArduinoDroid, Serial Bluetooth Terminal, etc.) — Android locks the USB interface to the first app that claims it, and the browser picker then sees nothing.</li>
-          <li><b>Replug after opening the picker.</b> Tap <b>Connect</b>, then unplug/replug the board (or tap <span class="mono">RST</span>) so Android re-enumerates it while the picker is open.</li>
-          <li><b>ESP32-C3 with two USB-C ports:</b> both are supported now — try each in turn; the UART port enumerates as CP210x/CH340, the native port as Espressif CDC.</li>
-          <li><b>Hold BOOT while tapping Connect</b> if the board is running an app that reboots or sleeps quickly.</li>
-          <li><b>Desktop fallback:</b> Chrome/Edge on a computer uses Web Serial and sees every board. Or flash manually with esptool from the <a href="/downloads/">Downloads page</a>.</li>
-          <li><b>Still stuck?</b> Note your board's USB chip (silkscreen/VID:PID if you know it) and the exact picker text — that identifies any remaining unsupported clone.</li>
+          <li><b>Use a computer (recommended):</b> Chrome or Edge + data cable — Web Serial lists CP2102/CH340 boards reliably, including your WROOM-32E.</li>
+          <li><b>Stay on the phone, flash natively:</b> download the board's binaries from <a href="/downloads/">Downloads</a> and flash with a native Android ESP32 flasher app, or Termux + esptool over the same OTG cable — those use Android's native USB stack, not Chrome's picker.</li>
+          <li><b>Close other serial apps first</b> (ArduinoDroid, Serial Bluetooth Terminal, etc.) and force-stop them — Android locks the USB interface to the first app that claims it.</li>
+          <li><b>Try once more in Chrome:</b> plug the board in <i>before</i> opening the picker, unlock the phone, tap Connect, and if prompted choose the board; on ESP32-C3 try both USB-C ports (UART = CP210x/CH340, native = Espressif CDC).</li>
+          <li><b>Manual offsets if using esptool:</b> bootloader 0x1000 (WROOM) / 0x0 (C3), partitions 0x8000, app 0x10000, SPIFFS dashboard 0x3D0000.</li>
         </ul>
       </div>
       <p style="color:var(--muted);font-size:13.5px;margin-top:14px">After flashing: unplug the board for five seconds, reconnect, join the <code>SpectraForge</code> Wi-Fi AP (password <code>spectraforge</code>), and open <code>http://192.168.4.1</code>. Use a solid 5&nbsp;V USB supply — the radio draws startup current spikes and weak ports can brown-out.</p>
