@@ -6,6 +6,19 @@
 <meta name="theme-color" content="#0ea5e9"/>
 <title>SpectraForge — Multi-Radio SDR Dashboard</title>
 <link rel="manifest" href="manifest.webmanifest"/>
+<!-- Critical shell styles inline: the dashboard must never render
+     unstyled even if styles.css is slow, missing, or an old cache
+     serves a partial shell. Full stylesheet below refines this. -->
+<style>
+  html,body{margin:0;padding:0;background:#070b14;color:#e6eefc;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;background:#0b1322;flex-wrap:wrap}
+  .brand{display:flex;gap:12px;align-items:center}
+  .logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#0ea5e9,#22d3ee);display:flex;align-items:center;justify-content:center;font-weight:800;color:#04121f}
+  .card{background:#0d1526;border-radius:14px;padding:16px;margin-bottom:14px}
+  .btn{background:#111c33;color:#e6eefc;border:1px solid #1e2b47;border-radius:9px;padding:8px 14px;cursor:pointer;font-size:14px;text-decoration:none;display:inline-block}
+  .btn.primary{background:#0ea5e9;color:#04121f;font-weight:700}
+  [hidden]{display:none!important}
+</style>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="icon" href="icon-192.png"/>
 <link rel="apple-touch-icon" href="icon-192.png"/>
@@ -23,7 +36,7 @@
     <span id="wsBadge" class="badge warn">WS …</span>
     <button id="btnUpdate" class="btn primary" hidden>Reload to update</button>
     <button id="btnRedetect" class="btn ghost">Re-detect radios</button>
-    <button id="btnInstallPwa" class="btn primary" hidden>Install app</button>
+    <button id="btnInstallPwa" class="btn primary" type="button" title="Install SpectraForge as an app">Install app</button>
   </div>
 </header>
 <div id="connBanner" class="conn-banner" hidden>

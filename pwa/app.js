@@ -77,14 +77,31 @@ let deferredPwaPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredPwaPrompt = e;
-  $("#btnInstallPwa").hidden = false;
+  const b = $("#btnInstallPwa");
+  if (b) { b.hidden = false; b.textContent = "Install app"; }
+});
+window.addEventListener("appinstalled", () => {
+  const b = $("#btnInstallPwa");
+  if (b) { b.hidden = true; }
 });
 $("#btnInstallPwa")?.addEventListener("click", async () => {
-  if (!deferredPwaPrompt) return;
-  deferredPwaPrompt.prompt();
-  await deferredPwaPrompt.userChoice;
-  deferredPwaPrompt = null;
-  $("#btnInstallPwa").hidden = true;
+  const btn = $("#btnInstallPwa");
+  if (deferredPwaPrompt) {
+    deferredPwaPrompt.prompt();
+    const choice = await deferredPwaPrompt.userChoice;
+    deferredPwaPrompt = null;
+    if (btn) btn.hidden = choice.outcome !== "accepted";
+    return;
+  }
+  // No prompt available (already installed, non-Chromium browser, file://
+  // opening, or engagement criteria not yet met). Never do nothing
+  // silently: tell the user exactly what to tap in their browser.
+  const ua = navigator.userAgent || "";
+  const msg = /iphone|ipad|ipod/i.test(ua)
+    ? "On iPhone/iPad tap Share → Add to Home Screen."
+    : "Use your browser menu (⋮): “Install app” / “Add to Home screen”. Best in Chrome or Edge over http://localhost or HTTPS. If you opened this file directly (file://), serve the folder instead: python3 -m http.server 8000";
+  if (btn) { btn.textContent = "Install app — see menu ⋮"; }
+  alert(msg);
 });
 // Service workers require a secure context (HTTPS or localhost). The board
 // serves plain HTTP at 192.168.4.1, where registration is rejected — gate it

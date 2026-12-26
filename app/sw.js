@@ -12,7 +12,7 @@
  *  - The page polls registration.update() on launch, hourly, and when the
  *    tab becomes visible again, so a new deploy is picked up automatically.
  */
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const CACHE = "spectraforge-pwa-" + VERSION;
 const SCOPE = new URL("./", self.registration.scope).href;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./app.js", "./styles.css", "./icon-192.png", "./icon-512.png"];
@@ -50,13 +50,19 @@ self.addEventListener("fetch", (event) => {
   // Live board data and update checks are never served from cache.
   if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/version.txt")) return;
 
-  // Navigations: network-first, cached shell as the offline fallback.
+  // Navigations: network-first. ONLY the dashboard itself (scope root or
+  // index.html) may be stored as the offline shell — caching arbitrary
+  // navigations (e.g. install.html) under ./index.html poisoned the shell
+  // with an unstyled page that then served as "the dashboard" offline.
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy));
+          const p = new URL(request.url).pathname;
+          if (p.endsWith("/") || p.endsWith("/index.html")) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("./index.html", copy));
+          }
           return res;
         })
         .catch(() => caches.match("./index.html", { ignoreSearch: true }))
