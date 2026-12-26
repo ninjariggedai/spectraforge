@@ -71,6 +71,26 @@
   var btn = document.getElementById("installBtn");
   var statusEl = document.getElementById("flasherStatus");
   var bar = document.getElementById("flasherBar");
+  var diagEl = document.getElementById("flasherDiag");
+  function showDiag() { if (diagEl) diagEl.hidden = false; }
+  // Web Serial is Chromium-desktop only. Say so plainly instead of a dead button.
+  var hasSerial = "serial" in navigator;
+  var isAndroid = /Android/i.test(navigator.userAgent || "");
+  if (statusEl) {
+    if (!hasSerial && !isAndroid) {
+      statusEl.className = "status err";
+      statusEl.textContent = "This browser can't talk to USB serial (no Web Serial). Open this page in Chrome or Edge on a computer, then click Install and pick your board's port.";
+      showDiag();
+    } else if (isAndroid) {
+      statusEl.textContent = "On Android, click Install and use the USB serial picker to choose your board (a USB-C OTG cable/adapter may be needed).";
+    } else if (!window.isSecureContext) {
+      statusEl.className = "status err";
+      statusEl.textContent = "Web Serial needs a secure page (HTTPS or localhost).";
+      showDiag();
+    } else {
+      statusEl.textContent = "Ready — plug in your ESP32, click Install, and choose its serial port. Detection happens right after you pick the port.";
+    }
+  }
   if (btn && statusEl) {
     btn.addEventListener("state-changed", function (ev) {
       var s = ev.detail.state;
@@ -84,8 +104,9 @@
         statusEl.textContent = "Installed ✓ Unplug the board for 5 seconds, reconnect, then join the SpectraForge AP and open http://192.168.4.1";
       } else if (s === "error") {
         statusEl.className = "status err";
-        statusEl.textContent = "Install failed: " + (ev.detail.message || "unknown error") + ". Replug the board and try again.";
+        statusEl.textContent = "Install failed: " + (ev.detail.message || "unknown error") + ". Work through the checklist below, then try again.";
         if (bar) bar.style.width = "0%";
+        showDiag();
       } else if (s === "ready") {
         statusEl.textContent = "Ready — click Install and choose your serial port.";
       }

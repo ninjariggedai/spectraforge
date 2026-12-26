@@ -43,8 +43,19 @@
     <p class="lede">Plug an ESP32-WROOM-32E or ESP32-C3 board into USB, click Install, and pick the serial port. The flasher auto-detects your chip family and writes the matching pre-compiled firmware — bootloader, partitions, app, and the SPIFFS dashboard image.</p>
     <div class="card">
       <esp-web-install-button manifest="./manifest.json" id="installBtn"></esp-web-install-button>
-      <div class="status" id="flasherStatus">Waiting for a board… Click Install and choose your ESP32 serial port. Requires Chrome, Edge, or another Chromium browser with Web Serial.</div>
+      <div class="status" id="flasherStatus">Checking this browser…</div>
       <div class="progress"><div id="flasherBar"></div></div>
+      <div id="flasherDiag" class="diag" hidden>
+        <p><b>Still not seeing your board?</b> Work through this list — detection happens after you click <b>Install</b> and pick the port:</p>
+        <ul>
+          <li><b>Use a data cable.</b> Charge-only USB cables carry power but no data, so the board never appears. Try another cable.</li>
+          <li><b>Try the other USB port.</b> Some ESP32-C3 boards have a second USB-C connector (native USB) wired only for power/debug — the UART port is the one the flasher needs.</li>
+          <li><b>Use Chrome or Edge on a computer.</b> Firefox and Safari have no Web Serial; phones/tablets are not supported.</li>
+          <li><b>Hold BOOT while clicking Connect.</b> If the board has a running or crashed app, tap <b>Connect</b>, then hold the <span class="mono">BOOT</span> button (and tap <span class="mono">RST</span> if present) until the port appears.</li>
+          <li><b>Give it power.</b> Use a solid 5&nbsp;V USB supply — weak ports can brown-out during the radio's startup current spikes.</li>
+          <li><b>Still stuck?</b> Flash manually with esptool from the <a href="/downloads/">Downloads page</a>, or open the browser console (F12) and tell us the red error text.</li>
+        </ul>
+      </div>
       <p style="color:var(--muted);font-size:13.5px;margin-top:14px">After flashing: unplug the board for five seconds, reconnect, join the <code>SpectraForge</code> Wi-Fi AP (password <code>spectraforge</code>), and open <code>http://192.168.4.1</code>. Use a solid 5&nbsp;V USB supply — the radio draws startup current spikes and weak ports can brown-out.</p>
     </div>
   </section>
@@ -153,7 +164,7 @@
   Transmit restricted to lawful ISM/sub-GHz use. Respect local radio regulations.
 </footer>
 
-<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script type="module" src="/vendor/esp-web-tools/web/install-button.js"></script>
 <script src="/site.js"></script>
 </body>
 </html>

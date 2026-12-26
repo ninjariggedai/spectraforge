@@ -45,6 +45,10 @@ td:first-child,th:first-child{color:var(--text)}
 .status{font-size:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);margin-top:14px;min-height:46px;background:var(--panel)}
 .status.ok{border-color:#14532d;color:var(--good)}
 .status.err{border-color:#7f1d1d;color:var(--bad)}
+.diag{margin-top:14px;border:1px solid #713f12;background:#1a1405;border-radius:12px;padding:14px 18px;font-size:14px}
+.diag p{margin:0 0 8px}
+.diag ul{margin:0;padding-left:20px;color:var(--muted)}
+.diag li{margin:6px 0}
 .progress{height:10px;background:var(--panel2);border-radius:999px;overflow:hidden;margin-top:10px}
 .progress>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--cyan));transition:width .2s}
 esp-web-install-button{display:inline-block}
