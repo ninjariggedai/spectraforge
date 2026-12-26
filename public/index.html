@@ -46,14 +46,14 @@
       <div class="status" id="flasherStatus">Checking this browser…</div>
       <div class="progress"><div id="flasherBar"></div></div>
       <div id="flasherDiag" class="diag" hidden>
-        <p><b>Still not seeing your board?</b> Work through this list — detection happens after you click <b>Install</b> and pick the port:</p>
+        <p><b>Picker says "No compatible devices found"?</b> The picker only lists recognized USB-serial chips — this site's flasher now covers CP210x, CH340/CH341, FTDI, CDC-ACM and native-USB ESP32-C3 (Espressif 303A). If your board still doesn't appear:</p>
         <ul>
-          <li><b>Use a data cable.</b> Charge-only USB cables carry power but no data, so the board never appears. Try another cable.</li>
-          <li><b>Try the other USB port.</b> Some ESP32-C3 boards have a second USB-C connector (native USB) wired only for power/debug — the UART port is the one the flasher needs.</li>
-          <li><b>Use Chrome or Edge on a computer.</b> Firefox and Safari have no Web Serial; phones/tablets are not supported.</li>
-          <li><b>Hold BOOT while clicking Connect.</b> If the board has a running or crashed app, tap <b>Connect</b>, then hold the <span class="mono">BOOT</span> button (and tap <span class="mono">RST</span> if present) until the port appears.</li>
-          <li><b>Give it power.</b> Use a solid 5&nbsp;V USB supply — weak ports can brown-out during the radio's startup current spikes.</li>
-          <li><b>Still stuck?</b> Flash manually with esptool from the <a href="/downloads/">Downloads page</a>, or open the browser console (F12) and tell us the red error text.</li>
+          <li><b>Close other serial apps first</b> (ArduinoDroid, Serial Bluetooth Terminal, etc.) — Android locks the USB interface to the first app that claims it, and the browser picker then sees nothing.</li>
+          <li><b>Replug after opening the picker.</b> Tap <b>Connect</b>, then unplug/replug the board (or tap <span class="mono">RST</span>) so Android re-enumerates it while the picker is open.</li>
+          <li><b>ESP32-C3 with two USB-C ports:</b> both are supported now — try each in turn; the UART port enumerates as CP210x/CH340, the native port as Espressif CDC.</li>
+          <li><b>Hold BOOT while tapping Connect</b> if the board is running an app that reboots or sleeps quickly.</li>
+          <li><b>Desktop fallback:</b> Chrome/Edge on a computer uses Web Serial and sees every board. Or flash manually with esptool from the <a href="/downloads/">Downloads page</a>.</li>
+          <li><b>Still stuck?</b> Note your board's USB chip (silkscreen/VID:PID if you know it) and the exact picker text — that identifies any remaining unsupported clone.</li>
         </ul>
       </div>
       <p style="color:var(--muted);font-size:13.5px;margin-top:14px">After flashing: unplug the board for five seconds, reconnect, join the <code>SpectraForge</code> Wi-Fi AP (password <code>spectraforge</code>), and open <code>http://192.168.4.1</code>. Use a solid 5&nbsp;V USB supply — the radio draws startup current spikes and weak ports can brown-out.</p>
