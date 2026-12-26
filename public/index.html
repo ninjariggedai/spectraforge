@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#0ea5e9"/>
+<meta name="description" content="SpectraForge turns an ESP32-WROOM-32E or ESP32-C3 into a three-radio SDR lab: stock-antenna IQ capture, CC1101 sub-GHz and nRF24 2.4 GHz, with a device-hosted PWA dashboard and AI agents. Flash it from your browser."/>
+<title>SpectraForge — Multi-Radio SDR for ESP32-WROOM-32E &amp; ESP32-C3</title>
+<link rel="icon" href="/assets/icon-192.png"/>
+<link rel="stylesheet" href="/styles.css"/>
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="/"><span class="logo">SF</span> SpectraForge</a>
+  <div class="nav-links">
+    <a href="/#flasher">Web Flasher</a>
+    <a href="/docs/">Docs &amp; Architecture</a>
+    <a href="/wiring/">Wiring</a>
+    <a href="/downloads/">Downloads</a>
+    <a href="https://github.com/ESPARGOS/esp-sdr" target="_blank" rel="noopener">ESP-SDR ↗</a>
+  </div>
+</nav>
+
+<header class="hero wrap">
+  <div class="pills">
+    <span class="pill">Boards: <b>ESP32-WROOM-32E</b> · <b>ESP32-C3</b></span>
+    <span class="pill">Radios: <b>stock IQ</b> · <b>CC1101</b> · <b>nRF24L01+</b></span>
+    <span class="pill">v1.0.0 · <b>no extra SDR hardware</b></span>
+  </div>
+  <h1>Flash it. Scan it.<br/><span class="grad">See the invisible.</span></h1>
+  <p class="sub">SpectraForge turns a five-dollar ESP32 board into a three-radio software-defined radio lab — raw IQ from the stock antenna, sub-GHz CC1101 surveys, and 2.4&nbsp;GHz nRF24 carrier detection, all behind a dashboard hosted on the device itself.</p>
+  <div class="cta-row">
+    <a class="btn" href="#flasher">Flash firmware in your browser</a>
+    <a class="btn secondary" href="/downloads/">Download binaries &amp; source</a>
+  </div>
+  <canvas id="spectrumHero" width="1120" height="300" aria-label="Animated radio spectrum"></canvas>
+  <p class="mono" style="color:var(--muted);font-size:12.5px;margin-top:8px">live-style spectrum animation · stock IQ bursts up to 80 MS/s · 1.85–2.7 GHz tuning</p>
+</header>
+
+<main class="wrap">
+  <section id="flasher" class="reveal">
+    <h2>Web flasher — no toolchain, no drivers</h2>
+    <p class="lede">Plug an ESP32-WROOM-32E or ESP32-C3 board into USB, click Install, and pick the serial port. The flasher auto-detects your chip family and writes the matching pre-compiled firmware — bootloader, partitions, app, and the SPIFFS dashboard image.</p>
+    <div class="card">
+      <esp-web-install-button manifest="./manifest.json" id="installBtn"></esp-web-install-button>
+      <div class="status" id="flasherStatus">Waiting for a board… Click Install and choose your ESP32 serial port. Requires Chrome, Edge, or another Chromium browser with Web Serial.</div>
+      <div class="progress"><div id="flasherBar"></div></div>
+      <p style="color:var(--muted);font-size:13.5px;margin-top:14px">After flashing: unplug the board for five seconds, reconnect, join the <code>SpectraForge</code> Wi-Fi AP (password <code>spectraforge</code>), and open <code>http://192.168.4.1</code>. Use a solid 5&nbsp;V USB supply — the radio draws startup current spikes and weak ports can brown-out.</p>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Three radios. One board.</h2>
+    <p class="lede">SpectraForge unifies three receive paths behind one normalized interface, with automatic detection and failover between them.</p>
+    <div class="grid">
+      <div class="card">
+        <span class="tag">Stock antenna</span>
+        <h3>Undocumented IQ dump SDR</h3>
+        <p>ESP-SDR's discovery, hardened: the modem's factory dump engine writes raw baseband I/Q (signed 10-bit) straight into SRAM, bypassing the fixed Wi-Fi modem.</p>
+        <ul>
+          <li>80 / 40 / 20 / 16 MS/s burst captures</li>
+          <li>Tuning ≈1.85–2.7 GHz (PLL limits apply)</li>
+          <li>On-chip FFT spectra, gain-index readback</li>
+          <li>Self-test + NVS fault latch → Wi-Fi/BLE survey fallback</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag">CC1101 · 300–928 MHz</span>
+        <h3>Sub-GHz survey &amp; packets</h3>
+        <p>Register-level driver with PARTNUM/PARTVERSION auto-detection on the shared SPI bus.</p>
+        <ul>
+          <li>Calibrated RSSI sweeps (dBm = raw/2 − 74)</li>
+          <li>Packet TX/RX, OOK / GFSK / FSK classification</li>
+          <li>433 MHz ISM, 868 MHz SRD, 915 MHz presets</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag">nRF24L01+ · 2.4 GHz</span>
+        <h3>126-channel carrier survey</h3>
+        <p>TX_ADDR echo auto-detection; RPD carrier-detect across all 126 channels at 250 kbps–2 Mbps.</p>
+        <ul>
+          <li>ESB packet transmit/receive</li>
+          <li>Honest labelling: carrier-detect ≠ calibrated dBm</li>
+          <li>Settings override: auto / force present / absent</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Imaging, dashboard &amp; AI agents</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="tag">Radio imaging</span>
+        <h3>See occupancy, not just signals</h3>
+        <ul>
+          <li>Live spectrum + waterfall on-device</li>
+          <li>2.4 GHz channel heatmap</li>
+          <li>Sub-GHz survey (CC1101)</li>
+          <li>Fusion panorama: 300 MHz–2.7 GHz merged</li>
+          <li>RSSI ranging demo (log-distance model)</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag">Device PWA</span>
+        <h3>Dashboard hosted on the ESP32</h3>
+        <ul>
+          <li>Installable PWA served from SPIFFS</li>
+          <li>Settings panel: AP, uplink, radio overrides, AI</li>
+          <li>OTA firmware upload with rollback partitions</li>
+          <li>WebSocket live telemetry</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag">AI agents</span>
+        <h3>Physics-aware RF intelligence</h3>
+        <ul>
+          <li>On-device agent: OpenAI / OpenRouter-compatible</li>
+          <li>MCP-style tools: list_radios, scan_band, classify_signal, estimate_range</li>
+          <li>Host MCP server for Claude / Cursor / custom agents</li>
+          <li>On-device heuristics when offline — never fabricates data</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Built to survive failure</h2>
+    <div class="grid">
+      <div class="card"><h3>IQ fault latch</h3><p>Any dump-engine anomaly (timeout, truncation, owner-verify failure) disables IQ for future boots and falls back to Wi-Fi/BLE survey imaging — a bad register path can never boot-loop your board.</p></div>
+      <div class="card"><h3>Watchdog + safe mode</h3><p>10-second task watchdog with a boot-loop counter: three consecutive resets bring up a recovery AP so you can always reflash from the dashboard.</p></div>
+      <div class="card"><h3>Radio failover</h3><p>CC1101 or nRF24 missing or wedged? Scans and imaging automatically route to the remaining healthy radios.</p></div>
+      <div class="card"><h3>Dual OTA partitions</h3><p>Bad update? The bootloader rolls back to the previous good image automatically.</p></div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Honest limits &amp; lawful use</h2>
+    <div class="card warnbox">
+      <p><b>Receive-focused research firmware.</b> Stock-radio transmit is limited to documented 802.11 data frames; CC1101/nRF24 transmit only on lawful ISM/sub-GHz allocations. Arbitrary IQ synthesis into the DAC is deliberately not exposed (cf. ESPARGOS/NoModem misuse concerns). Receive-only scanning rules vary by country — check yours. IQ-dump levels are relative (uncalibrated gain); only CC1101 RSSI is calibrated dBm.</p>
+      <p style="margin-bottom:0">Inspired by <a href="https://github.com/ESPARGOS/esp-sdr" target="_blank" rel="noopener">ESPARGOS ESP-SDR</a>, <a href="https://github.com/jonathanmuller/NoModem" target="_blank" rel="noopener">NoModem</a>, and the esp-web-tools ecosystem. SpectraForge is an independent implementation.</p>
+    </div>
+    <div class="cta-row" style="justify-content:flex-start">
+      <a class="btn" href="#flasher">Flash SpectraForge</a>
+      <a class="btn secondary" href="/docs/">Read the architecture docs</a>
+      <a class="btn secondary" href="/wiring/">Wiring guide</a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  SpectraForge v1.0.0 · ESP32-WROOM-32E / ESP32-C3 multi-radio SDR · <a href="/downloads/">Downloads</a> · <a href="/docs/">Docs</a> · <a href="/wiring/">Wiring</a><br/>
+  Transmit restricted to lawful ISM/sub-GHz use. Respect local radio regulations.
+</footer>
+
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script src="/site.js"></script>
+</body>
+</html>

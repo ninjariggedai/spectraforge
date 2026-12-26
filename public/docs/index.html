@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#0ea5e9"/>
+<meta name="description" content="SpectraForge architecture: IQ dump engine safety model, shared-SPI radio drivers, imaging DSP, AI agents with MCP tools, and the redundancy matrix."/>
+<title>Docs &amp; Architecture — SpectraForge</title>
+<link rel="icon" href="/assets/icon-192.png"/>
+<link rel="stylesheet" href="/styles.css"/>
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="/"><span class="logo">SF</span> SpectraForge</a>
+  <div class="nav-links">
+    <a href="/#flasher">Web Flasher</a>
+    <a href="/docs/">Docs &amp; Architecture</a>
+    <a href="/wiring/">Wiring</a>
+    <a href="/downloads/">Downloads</a>
+  </div>
+</nav>
+<main class="wrap">
+  <section>
+    <h2>Architecture</h2>
+    <p class="lede">Three radios, one normalized interface, automatic failover — with a dashboard and AI agents that keep working when any single subsystem fails.</p>
+    <div class="logbox mono">PWA dashboard (SPIFFS) ──REST/WS── WebServer ── RadioManager ── IRadioBackend
+AI agent (on-device) ──tools──────┘        ├─ StockRadio  (IQ dump / WiFi survey)
+MCP server (host) ──REST───────────────────┤ ├─ Cc1101Driver (300–928 MHz)
+                                           │ └─ Nrf24Driver  (2.4 GHz)
+Settings (NVS) ── overrides, AI creds, AP/STA ── shared SPI bus (one host)</div>
+  </section>
+
+  <section>
+    <h2>Stock radio: the IQ dump engine</h2>
+    <p class="lede">Espressif's factory RF-test library (<code>librftest</code>, <code>adctrig</code>) configures a debug “dump engine” that copies receiver baseband samples into SRAM — 32-bit words: I[19:10], Q[9:0] (signed 10-bit), gain index[27:20]. ESP-SDR (ESPARGOS) documented the mechanism register-by-register; SpectraForge implements it defensively.</p>
+    <table>
+      <tr><th>Chip</th><th>Capture bank</th><th>Control reg</th><th>Lane reg</th><th>Owner</th></tr>
+      <tr><td>ESP32-C3</td><td class="mono">0x3fcb0000</td><td class="mono">0x60033d5c</td><td class="mono">0x60033d90</td><td class="mono">0x600c1020 = 2|8</td></tr>
+      <tr><td>ESP32 (WROOM)</td><td class="mono">0x3ffe8000</td><td class="mono">0x60033d90</td><td class="mono">0x60033dc4</td><td>DPORT MAC_DUMP_MODE</td></tr>
+    </table>
+    <div class="grid">
+      <div class="card"><h3>Verify-before-trigger</h3><p>SRAM owner bits are read back after writing; a mismatch aborts <i>before</i> any dump starts, so a wrong-bit bug can never hand the modem a bank holding program/heap memory.</p></div>
+      <div class="card"><h3>Marker words + timeout</h3><p>The bank is pre-filled with <code>0xA5A0055A</code>; unwritten words expose truncated captures. Every capture has a hard timeout and full register restore.</p></div>
+      <div class="card"><h3>NVS fault latch</h3><p>Any failure is remembered across reboots; IQ stays off until a reflash/settings cycle, degrading to Wi-Fi promiscuous + BLE survey imaging.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>External radios (register-level, shared bus)</h2>
+    <p class="lede">One SPI host shared by both modules with independent CS pins; per-transaction begin/end. No fragile external RF libraries.</p>
+    <div class="grid">
+      <div class="card"><h3>CC1101 detection</h3><p><code>SRES</code> strobe → <code>PARTNUM==0x00 &amp;&amp; PARTVERSION∈{0x14,0x04}</code>. RSSI status reg <code>0x3C</code>: <code>dBm = raw/2 − 74</code>. Frequency from <code>freq / (26 MHz/2¹⁶)</code>.</p></div>
+      <div class="card"><h3>nRF24 detection</h3><p>Write <code>TX_ADDR="SFRFX"</code>, read back and compare; sanity-check <code>FIFO_STATUS</code>. Survey uses <code>RPD</code> carrier-detect — binary, so the UI labels it relative, never calibrated dBm.</p></div>
+      <div class="card"><h3>Failover</h3><p><code>RadioManager</code> routes every scan/classify/transmit to the best healthy backend for the band, falling back automatically.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Imaging &amp; DSP</h2>
+    <p class="lede">Radix-2 FFT (Hann window), median noise-floor estimation, occupied-bandwidth heuristics: Wi-Fi-like wideband, BLE/Zigbee 2 MHz class, narrowband carrier, noise floor. Fusion panorama merges CC1101 + stock sweeps. RSSI ranging uses log-distance path loss (ref −40 dBm @1 m, configurable exponent).</p>
+    <table>
+      <tr><th>Mode</th><th>Source</th><th>Output</th></tr>
+      <tr><td>Spectrum / waterfall</td><td>Stock IQ FFT or RSSI sweep</td><td>Live canvas + WebSocket frames</td></tr>
+      <tr><td>Channel heatmap</td><td>Stock Wi-Fi survey</td><td>2.4 GHz occupancy per channel</td></tr>
+      <tr><td>Sub-GHz survey</td><td>CC1101 RSSI</td><td>300–928 MHz calibrated sweep</td></tr>
+      <tr><td>Fusion panorama</td><td>CC1101 + stock</td><td>Merged 300 MHz–2.7 GHz view</td></tr>
+      <tr><td>RSSI ranging</td><td>CC1101 peak</td><td>Distance estimate + assumptions</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>AI agents</h2>
+    <div class="grid">
+      <div class="card"><h3>On-device agent</h3><p>OpenAI-compatible <code>/chat/completions</code> with function calling. Physics-aware system prompt (propagation, spectral analysis, waveform theory) plus a hard rule: never invent measurements — call tools to observe. API key lives in NVS and is masked in the settings API.</p></div>
+      <div class="card"><h3>Host MCP server</h3><p>Stdio JSON-RPC server (<code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>) proxying the device REST API — same tool names and semantics for Claude, Cursor, or custom agents.</p></div>
+      <div class="card"><h3>Offline degradation</h3><p>On-device DSP classification runs regardless of API reachability; the agent tab reports status honestly instead of fabricating answers.</p></div>
+    </div>
+    <table>
+      <tr><th>Tool</th><th>What it does</th></tr>
+      <tr><td class="mono">list_radios</td><td>Detected stock / CC1101 / nRF24 backends, bands, health</td></tr>
+      <tr><td class="mono">scan_band</td><td>Sweep a band; peak / mean / occupancy / classification</td></tr>
+      <tr><td class="mono">classify_signal</td><td>Protocol fingerprint at current tuning</td></tr>
+      <tr><td class="mono">estimate_range</td><td>RSSI → distance (log-distance model)</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Redundancy matrix</h2>
+    <table>
+      <tr><th>Failure</th><th>Response</th></tr>
+      <tr><td>IQ dump fault / timeout / truncation</td><td>NVS latch → Wi-Fi/BLE survey fallback</td></tr>
+      <tr><td>CC1101 or nRF24 absent/faulty</td><td>Failover to remaining healthy radios; dashboard flags it</td></tr>
+      <tr><td>Firmware wedge</td><td>Task watchdog (10 s) → reset; ≥3 resets → safe-mode recovery AP</td></tr>
+      <tr><td>Bad OTA image</td><td>Dual partitions; bootloader rolls back</td></tr>
+      <tr><td>NVS corruption</td><td>Safe defaults; factory AP password restored</td></tr>
+      <tr><td>AI endpoint down</td><td>On-device classification; honest status reporting</td></tr>
+    </table>
+    <p style="color:var(--muted)">Transmit policy: stock = 802.11 data frames only (documented driver path); CC1101/nRF24 = ISM/sub-GHz packets. No arbitrary-waveform DAC synthesis — following ESPARGOS/NoModem precedent on misuse risk.</p>
+  </section>
+</main>
+<footer class="footer">SpectraForge v1.0.0 · <a href="/">Home</a> · <a href="/wiring/">Wiring</a> · <a href="/downloads/">Downloads</a></footer>
+</body>
+</html>
