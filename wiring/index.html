@@ -7,7 +7,7 @@
 <meta name="description" content="SpectraForge wiring: shared SPI bus pin tables for ESP32-WROOM-32E (VSPI) and ESP32-C3 (FSPI) with CC1101 and nRF24L01+ modules."/>
 <title>Wiring — SpectraForge</title>
 <link rel="icon" href="../assets/icon-192.png"/>
-<link rel="stylesheet" href="../styles.css?v=20261226b"/>
+<link rel="stylesheet" href="../styles.css?v=20261226d"/>
 </head>
 <body>
 <nav class="nav">
@@ -47,6 +47,9 @@
       <tr><td>GDO0 / GDO2 (CC1101)</td><td class="mono">6 / 5</td><td>GDO0 / GDO2</td><td>—</td></tr>
       <tr><td>VCC / GND</td><td class="mono">3V3 / GND</td><td>VCC / GND</td><td>VCC / GND</td></tr>
     </table>
+
+    <p class="lede" style="margin-top:14px">ESP32-C3: GPIO8 and GPIO9 are boot strapping pins. If the board will not boot with radios attached, unplug the radios, power up, and check that nothing pulls SCK or MISO low.</p>
+    <p class="lede" style="margin-top:14px">These pins apply to firmware <b>v1.0.1 and later</b>. Re-flash older boards.</p>
 
     <div class="grid" style="margin-top:22px">
       <div class="card"><h3>nRF24 PA+LNA power</h3><p>PA+LNA modules draw transmit bursts that exceed weak USB-UART 3.3 V pins. Power from a solid 3.3 V regulator and add a 10–100 µF decoupling capacitor across VCC/GND at the module.</p></div>

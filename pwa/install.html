@@ -35,7 +35,7 @@
 <main class="wrap">
   <div class="logo">SF</div>
   <h1>Install SpectraForge</h1>
-  <p class="lede">The SpectraForge dashboard as an app: install it once on your phone or computer, connect to your board's Wi-Fi (<code>SpectraForge</code>, password <code>spectraforge</code>), and it controls the ESP32 from your home screen. It checks for updates automatically and applies them on the next launch — no reinstalls.</p>
+  <p class="lede">The SpectraForge dashboard as an app: install it once <b>while you are online</b>, then join your board's Wi-Fi (<code>SpectraForge</code>, password <code>spectraforge</code>) and open it. In Chrome or Edge, tap <b>Allow</b> when asked to access devices on your local network. It updates itself.</p>
 
   <div class="card">
     <h2>1 · Point the app at your board</h2>
@@ -57,7 +57,7 @@
     <div class="row">
       <button class="btn" id="btnInstallPwa" type="button">Install SpectraForge</button>
       <a class="btn" href="./" id="openAppLink">Open the dashboard</a>
-      <a class="btn secondary" href="../downloads/SpectraForge-PWA.zip" download>Download app (.zip)</a>
+      <a class="btn secondary" href="https://ninjariggedai.github.io/spectraforge/downloads/SpectraForge-PWA.zip" download>Download app (.zip)</a>
     </div>
     <p class="mono" id="pwaVersionLine"></p>
     <div class="row">
@@ -68,22 +68,25 @@
   </div>
 
   <div class="card">
-    <h2>Download instead? Run it yourself</h2>
-    <p>The downloaded copy is the one that can talk to your board's plain-HTTP address (<code>http://192.168.4.1</code>) — browsers block the hosted HTTPS copy from doing that. It takes about a minute:</p>
+    <h2>iPhone, iPad or another browser?</h2>
+    <p>Safari can't let a secure app reach the board. Join the board's Wi-Fi, open <code>http://192.168.4.1</code> (the same dashboard, stored on the board), then tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Run it from your own computer</h2>
     <ol>
-      <li>Download <a href="../downloads/SpectraForge-PWA.zip" download>SpectraForge-PWA.zip</a> and unzip it.</li>
-      <li>In the unzipped folder, run <code>python3 -m http.server 8000</code> (or any static server).</li>
-      <li>Open <code>http://localhost:8000</code> in Chrome or Edge, set your board address, then tap <b>Install SpectraForge</b>.</li>
+      <li>Download <a href="https://ninjariggedai.github.io/spectraforge/downloads/SpectraForge-PWA.zip" download>SpectraForge-PWA.zip</a> and unzip it.</li>
+      <li>In the unzipped folder, run <code>python3 -m http.server 8000</code>.</li>
+      <li>Open <code>http://localhost:8000</code> in Chrome or Edge.</li>
     </ol>
-    <p>On iPhone/iPad there is no automatic install prompt: tap <b>Share</b> → <b>Add to Home Screen</b>.</p>
   </div>
 
   <div class="card">
     <h2>Good to know</h2>
     <ul>
       <li><b>Updates are automatic.</b> The app checks for a new version when it opens and at least hourly while open. When one is ready it asks before reloading, so a scan in progress is never interrupted.</li>
-      <li><b>Stay connected to the board.</b> Join the board's <code>SpectraForge</code> Wi-Fi network first; live data flows over it.</li>
-      <li><b>Hosted vs. downloaded copy.</b> This hosted copy installs everywhere, but browsers won't let an HTTPS page talk to the board's plain-HTTP address. For full board control from an installed app, use the <a href="../downloads/">downloadable PWA</a> served from <code>http://localhost</code> on your own machine — the board allows those calls.</li>
+      <li><b>Stay connected to the board.</b> If your phone says the <code>SpectraForge</code> network has no internet, choose to stay connected (turn mobile data off if it keeps switching away).</li>
+      <li><b>Permission blocked?</b> In the browser's site settings, allow <b>Local network access</b>, then test again.</li>
       <li><b>Offline shell.</b> Once installed, the dashboard shell opens instantly even before the board answers; live controls reconnect automatically.</li>
     </ul>
   </div>
@@ -121,13 +124,15 @@
   document.getElementById("testBtn").addEventListener("click", function () {
     var base = normalize(input.value) || "http://192.168.4.1";
     testStatus.textContent = "Testing " + base + " …";
-    fetch(base + "/api/info", { cache: "no-store" })
+    var o = { cache: "no-store" };
+    if (location.protocol === "https:" && !/^https:|\/\/(localhost|127\.)/.test(base)) o.targetAddressSpace = "local";
+    fetch(base + "/api/info", o)
       .then(function (r) { return r.json(); })
       .then(function (info) {
         testStatus.innerHTML = '<span class="ok">Connected ✓</span> ' + (info.chip || "SpectraForge") + " v" + (info.version || "?") + " at " + base;
       })
       .catch(function () {
-        testStatus.innerHTML = '<span class="warn">No answer.</span> Join the board Wi-Fi (<code>SpectraForge</code>) first, then test again.';
+        testStatus.innerHTML = '<span class="warn">No answer.</span> Join the board Wi-Fi (<code>SpectraForge</code>), allow local network access if asked, then test again.';
       });
   });
 

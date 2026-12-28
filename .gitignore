@@ -1,0 +1,4 @@
+.pio/
+firmware/data/
+__pycache__/
+.pwa-staging/

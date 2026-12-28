@@ -6,36 +6,74 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 // ── Board address resolution ────────────────────────────────────────────────
 // The same dashboard runs three ways: served by the board itself, hosted
 // (GitHub Pages), or downloaded and self-hosted (e.g. http://localhost).
-// Resolution order: ?device= param (saved) → saved setting → self when the
-// page is served by the board → http://192.168.4.1 (the default AP address).
+// Order: ?device= (saved) → the board that served this page → saved setting →
+// http://192.168.4.1 (the default AP address).
 const DEVICE_KEY = "sf.deviceBase";
 const DEFAULT_DEVICE = "http://192.168.4.1";
+const HOSTED_APP = "https://ninjariggedai.github.io/spectraforge/app/";
 function normalizeBase(v) {
   v = (v || "").trim();
   if (!v) return "";
-  if (!/^https?:\/\//i.test(v)) v = "http://" + v;
-  return v.replace(/\/+$/, "");
-}
-function isBoardOrigin() {
-  const h = location.hostname;
-  return h === "192.168.4.1" || /\.local$/i.test(h);
-}
-function resolveDeviceBase() {
+  if (!/^[a-z]+:\/\//i.test(v)) v = "http://" + v;
   try {
-    const q = new URLSearchParams(location.search).get("device");
-    if (q) {
-      const n = normalizeBase(q);
-      if (n) { try { localStorage.setItem(DEVICE_KEY, n); } catch (_) {} return n; }
-    }
-    const saved = normalizeBase(localStorage.getItem(DEVICE_KEY) || "");
-    if (saved) return saved;
-  } catch (_) {}
-  if (isBoardOrigin()) return location.origin;
-  return DEFAULT_DEVICE;
+    const u = new URL(v);
+    return /^https?:$/.test(u.protocol) && u.hostname ? u.origin : "";
+  } catch (_) { return ""; }
 }
-let deviceBase = resolveDeviceBase();
+const store = {
+  get() { try { return localStorage.getItem(DEVICE_KEY) || ""; } catch (_) { return ""; } },
+  set(v) { try { v ? localStorage.setItem(DEVICE_KEY, v) : localStorage.removeItem(DEVICE_KEY); } catch (_) {} },
+};
+const queryDevice = normalizeBase(new URLSearchParams(location.search).get("device") || "");
+if (queryDevice) store.set(queryDevice);
+let deviceBase = queryDevice || normalizeBase(store.get()) || DEFAULT_DEVICE;
 let deviceConnected = false;
+let deviceInfo = null;
 let wsGen = 0;
+
+// Chrome/Edge let an HTTPS page reach a LAN board after a "local network
+// access" permission; naming the address space lifts the mixed-content block.
+function fetchOpts(base, opts) {
+  const u = new URL(base);
+  if (location.protocol === "https:" && u.protocol === "http:" &&
+      !/^(localhost|127\.|\[::1\])/.test(u.hostname)) opts.targetAddressSpace = "local";
+  return opts;
+}
+async function timedFetch(base, path, opts = {}, timeout = 15000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const res = await fetch(base + path, fetchOpts(base, { cache: "no-store", signal: ctl.signal, ...opts }));
+    const text = await res.text();
+    return { res, text };
+  } finally { clearTimeout(t); }
+}
+async function probe(base, timeout = 4000) {
+  try {
+    const { res, text } = await timedFetch(base, "/api/info", {}, timeout);
+    const info = res.ok ? JSON.parse(text) : null;
+    return info && info.name === "SpectraForge" ? info : null;
+  } catch (_) { return null; }
+}
+
+async function lnaState() {
+  try { return (await navigator.permissions.query({ name: "local-network" })).state; } catch (_) {}
+  // Chrome/Edge 142+ without that name use the older one. Never ask earlier
+  // versions for it: Google warns the query can crash the tab there.
+  if (+(navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] >= 142) {
+    try { return (await navigator.permissions.query({ name: "local-network-access" })).state; } catch (_) {}
+  }
+  return "unsupported";
+}
+async function connectHelp() {
+  const where = "No answer from a board at " + deviceBase + ". ";
+  const wifi = "Join the Wi-Fi network “SpectraForge” (password: spectraforge) and keep it even if your phone says it has no internet (turn mobile data off if needed).";
+  if (location.protocol !== "https:") return where + wifi;
+  const state = await lnaState();
+  if (state === "denied") return where + "This app is blocked from your local network — allow “Local network access” in the site settings, then Connect.";
+  if (state === "unsupported") return where + "This browser may not let a secure app reach the board: use Chrome or Edge, or open " + deviceBase + " directly. " + wifi;
+  return where + wifi + " If the browser asks to access devices on your local network, tap Allow.";
+}
 
 function showBanner(msg) {
   const b = $("#connBanner");
@@ -49,25 +87,82 @@ function showBanner(msg) {
     b.hidden = true;
   }
 }
+function setBadge() {
+  const badge = $("#wsBadge");
+  const live = ws && ws.readyState === 1;
+  badge.textContent = !deviceConnected ? "offline" : live ? "live" : "connected";
+  badge.className = "badge " + (deviceConnected ? "ok" : "warn");
+}
 function setConnected(ok) {
+  const changed = ok !== deviceConnected;
   deviceConnected = ok;
-  if (ok) {
-    showBanner(null);
-  } else {
-    showBanner("Not connected to a board at " + deviceBase + " — join the board Wi-Fi network “SpectraForge” (password: spectraforge), then Connect. Board address:");
-  }
+  $("#connState").textContent = ok ? "connected to " + new URL(deviceBase).host : "not connected";
+  setBadge();
+  if (ok) showBanner(null);
+  else connectHelp().then((m) => { if (!deviceConnected) showBanner(m); });
+  return changed;
+}
+function showInfo(info) {
+  deviceInfo = info;
+  $("#chipLine").firstChild.textContent = (info.chip || "ESP32") + " · ";
+  $("#fwVersion").textContent = "v" + (info.version || "");
+  $("#deviceInfo").textContent = JSON.stringify(info, null, 2);
+  checkSync();
+}
+function checkSync() {
+  const el = $("#syncNote");
+  const mine = $("#setPwaVersion")?.value;
+  if (!el || !mine || !deviceInfo) return;
+  const theirs = deviceInfo.dashboard;
+  el.hidden = theirs === mine;
+  el.textContent = theirs
+    ? "The dashboard stored on the board is v" + theirs + " and this app is v" + mine + ". Re-flash the board (or reload this app) to match them."
+    : "This board runs older firmware (v" + (deviceInfo.version || "?") + "). Re-flash it from the web flasher to get the matching dashboard and radio fixes.";
+}
+function onBoardFound(info) {
+  const wasOff = !deviceConnected;
+  setConnected(true);
+  showInfo(info);
+  if (!ws) connectWs();
+  if (wasOff) { refreshRadios(); refreshAiStatus(); }
+}
+async function connect() {
+  const base = deviceBase;
+  $("#connState").textContent = "connecting…";
+  busy++; // hold the heartbeat while the browser may be showing its permission prompt
+  try {
+    const prompting = location.protocol === "https:" && (await lnaState()) === "prompt";
+    const info = await probe(base, prompting ? 60000 : 8000);
+    if (base !== deviceBase) return; // the address changed while waiting
+    if (info) onBoardFound(info); else setConnected(false);
+  } finally { busy--; }
 }
 function reconnectDevice() {
   wsGen++; // invalidate any pending WS reconnect from the old address
+  clearTimeout(wsTimer);
   try { if (ws) ws.close(); } catch (_) {}
   ws = null; wsRetry = 0;
-  connectWs();
-  bootProbe();
+  deviceConnected = false; deviceInfo = null;
+  settingsLoaded = false;
+  return connect();
 }
+// Heartbeat: notices a board that was unplugged or has just come back.
+let busy = 0, misses = 0;
+setInterval(async () => {
+  if (busy || document.hidden) return;
+  const base = deviceBase;
+  const info = await probe(base);
+  if (base !== deviceBase || busy) return;
+  if (info) { misses = 0; if (!deviceConnected) onBoardFound(info); }
+  else if (deviceConnected && ++misses >= 2) setConnected(false);
+}, 5000);
+
 $("#btnBannerSave")?.addEventListener("click", () => {
-  const v = normalizeBase($("#bannerDevice")?.value || "");
-  try { if (v) localStorage.setItem(DEVICE_KEY, v); else localStorage.removeItem(DEVICE_KEY); } catch (_) {}
-  deviceBase = v || (isBoardOrigin() ? location.origin : DEFAULT_DEVICE);
+  const raw = $("#bannerDevice")?.value || "";
+  const v = normalizeBase(raw);
+  if (raw.trim() && !v) { showBanner("That address is not valid. Example: http://192.168.4.1"); return; }
+  store.set(v);
+  deviceBase = v || DEFAULT_DEVICE;
   reconnectDevice();
 });
 
@@ -93,6 +188,10 @@ $("#btnInstallPwa")?.addEventListener("click", async () => {
     if (btn) btn.hidden = choice.outcome !== "accepted";
     return;
   }
+  if (!window.isSecureContext) {
+    alert("The page served by the board can't be installed (it is plain HTTP). While online, open " + HOSTED_APP + " in Chrome or Edge and install from there, or use “Add to Home screen” for a shortcut.");
+    return;
+  }
   // No prompt available (already installed, non-Chromium browser, file://
   // opening, or engagement criteria not yet met). Never do nothing
   // silently: tell the user exactly what to tap in their browser.
@@ -114,6 +213,7 @@ function offerUpdate(worker) {
   if (btn) btn.hidden = false;
 }
 $("#btnUpdate")?.addEventListener("click", () => {
+  updateRequested = true;
   if (updateWorker) updateWorker.postMessage({ type: "SKIP_WAITING" });
   else if (navigator.serviceWorker?.controller) location.reload();
 });
@@ -141,10 +241,12 @@ async function registerSw() {
     window.addEventListener("online", check);
   } catch (_) {}
 }
-let reloadingForUpdate = false;
+let reloadingForUpdate = false, updateRequested = false;
+if (window.matchMedia("(display-mode: standalone)").matches) $("#btnInstallPwa").hidden = true;
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloadingForUpdate) return;
+    // Reload only when the user asked; a first install must not reload mid-scan.
+    if (reloadingForUpdate || !updateRequested) return;
     reloadingForUpdate = true;
     location.reload();
   });
@@ -157,12 +259,14 @@ async function loadPwaVersion() {
       const v = (await r.text()).trim();
       const el = $("#setPwaVersion");
       if (el) el.value = v;
+      checkSync();
     }
   } catch (_) {}
 }
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 $$(".tab").forEach((t) => t.addEventListener("click", () => {
+  requestAnimationFrame(redraw);
   $$(".tab").forEach((x) => x.classList.toggle("active", x === t));
   $$(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + t.dataset.tab));
   if (t.dataset.tab === "radios") refreshRadios();
@@ -171,41 +275,56 @@ $$(".tab").forEach((t) => t.addEventListener("click", () => {
 }));
 
 // ── WebSocket live stream ───────────────────────────────────────────────────
+// Optional extra: every scan any dashboard runs is pushed to all of them.
+// Connection state comes from the HTTP heartbeat, not from this socket.
+let wsTimer = 0, lastSeq = 0;
 function connectWs() {
+  clearTimeout(wsTimer);
   const gen = wsGen;
   const u = new URL(deviceBase);
-  const proto = u.protocol === "https:" ? "wss:" : "ws:";
-  try { ws = new WebSocket(`${proto}//${u.host}/ws`); } catch (_) { setConnected(false); return; }
-  ws.onopen = () => {
+  let sock;
+  try { sock = new WebSocket(`${u.protocol === "https:" ? "wss:" : "ws:"}//${u.host}/ws`); }
+  catch (_) { ws = null; return; }
+  ws = sock;
+  sock.onopen = () => { if (gen === wsGen) { wsRetry = 0; setBadge(); } };
+  sock.onmessage = (ev) => {
     if (gen !== wsGen) return;
-    wsRetry = 0;
-    $("#wsBadge").textContent = "WS live";
-    $("#wsBadge").className = "badge ok";
-    $("#connState").textContent = "connected to " + u.host;
-    setConnected(true);
-  };
-  ws.onmessage = (ev) => {
     try {
       const m = JSON.parse(ev.data);
-      if (m.type === "spectrum") { lastSpectrum = m; drawSpectrum(m); pushWaterfall(m); updateReadout(m); }
-      if (m.type === "telemetry") { /* reserved for device stats */ }
+      if (m.type === "spectrum") showSpectrum(m);
     } catch (_) {}
   };
-  ws.onclose = () => {
+  sock.onclose = () => {
     if (gen !== wsGen) return;
-    $("#wsBadge").textContent = "WS reconnecting…";
-    $("#wsBadge").className = "badge warn";
-    if (!deviceConnected) setConnected(false);
+    ws = null; setBadge();
     wsRetry++;
-    setTimeout(connectWs, Math.min(15000, 1000 * Math.pow(1.6, wsRetry)));
+    wsTimer = setTimeout(() => { if (deviceConnected) connectWs(); else wsRetry = 0; },
+      Math.min(15000, 1000 * Math.pow(1.6, wsRetry)));
   };
-  ws.onerror = () => { try { ws.close(); } catch (_) {} };
+  sock.onerror = () => { try { sock.close(); } catch (_) {} };
+}
+function showSpectrum(m) {
+  if (m.seq && m.seq === lastSeq) return; // same scan via HTTP and WebSocket
+  lastSeq = m.seq || 0;
+  lastSpectrum = m; drawSpectrum(m); pushWaterfall(m); updateReadout(m);
 }
 
 // ── Canvas rendering ────────────────────────────────────────────────────────
+// Draw in CSS pixels (scaled for the screen) so labels stay legible on phones.
+function fitCanvas(cv) {
+  const w = Math.round(cv.clientWidth) || 320;
+  const h = cv.id === "waterfallCanvas" ? 220 : Math.round(Math.max(220, Math.min(360, w * 0.45)));
+  const r = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+  cv.style.height = h + "px";
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  return { ctx, W: w, H: h };
+}
 function drawSpectrum(m) {
-  const cv = $("#spectrumCanvas"), ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height, pad = 44;
+  const cv = $("#spectrumCanvas");
+  if (!cv.clientWidth) return; // hidden: redrawn when shown
+  const { ctx, W, H } = fitCanvas(cv), pad = W < 500 ? 38 : 44;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#05080f"; ctx.fillRect(0, 0, W, H);
   const pts = m.points || [];
@@ -239,27 +358,35 @@ function drawSpectrum(m) {
   ctx.fillStyle = "#fbbf24";
   ctx.beginPath(); ctx.arc(x(pi), y(pts[pi].dbm), 4, 0, 7); ctx.fill();
   ctx.font = "12px sans-serif";
-  ctx.fillText(`peak ${(pts[pi].mhz).toFixed(2)} MHz · ${pts[pi].dbm.toFixed(1)} dBm`, x(pi) - 60, y(pts[pi].dbm) - 10);
+  const label = `peak ${(pts[pi].mhz).toFixed(2)} MHz · ${pts[pi].dbm.toFixed(1)} dBm`;
+  const lw = ctx.measureText(label).width;
+  ctx.fillText(label, Math.max(4, Math.min(W - lw - 4, x(pi) - lw / 2)), Math.max(14, y(pts[pi].dbm) - 10));
   // axis labels
   ctx.fillStyle = "#8ea3c3";
   ctx.fillText((pts[0].mhz).toFixed(1) + " MHz", pad, H - 14);
   const last = pts[pts.length - 1].mhz;
   ctx.fillText(last.toFixed(1) + " MHz", W - pad - 70, H - 14);
-  if (m.calibrated === false) ctx.fillText("(relative levels)", W - pad - 110, pad + 6);
+  if (m.calibrated === false) ctx.fillText("(relative levels)", W - pad - 95, 16);
 }
 
 function pushWaterfall(m) {
   const pts = m.points || [];
   if (!pts.length) return;
+  const band = pts.length + ":" + pts[0].mhz.toFixed(1) + ":" + pts[pts.length - 1].mhz.toFixed(1);
+  if (band !== waterfallBand) { waterfallRows = []; waterfallBand = band; }
   waterfallRows.push(pts.map((p) => p.dbm));
   if (waterfallRows.length > 90) waterfallRows.shift();
-  const cv = $("#waterfallCanvas"), ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
+  drawWaterfall();
+}
+function drawWaterfall() {
+  const cv = $("#waterfallCanvas");
+  if (!cv.clientWidth || !waterfallRows.length) return;
+  const { ctx, W, H } = fitCanvas(cv);
   ctx.fillStyle = "#05080f"; ctx.fillRect(0, 0, W, H);
   let lo = Infinity, hi = -Infinity;
   waterfallRows.flat().forEach((v) => { lo = Math.min(lo, v); hi = Math.max(hi, v); });
   const span = Math.max(6, hi - lo);
-  const cellW = W / Math.max(1, pts.length), cellH = H / waterfallRows.length;
+  const cellW = W / Math.max(1, waterfallRows[0].length), cellH = H / waterfallRows.length;
   waterfallRows.forEach((row, r) => row.forEach((v, c) => {
     const t = (v - lo) / span;
     ctx.fillStyle = `hsl(${Math.round(240 - 240 * t)},90%,${Math.round(12 + 48 * t)}%)`;
@@ -278,12 +405,14 @@ function updateReadout(m) {
 }
 
 function drawImaging(points, title) {
-  const cv = $("#imagingCanvas"), ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height, pad = 44;
+  lastImaging = [points, title];
+  const cv = $("#imagingCanvas");
+  if (!cv.clientWidth) return;
+  const { ctx, W, H } = fitCanvas(cv), pad = W < 500 ? 16 : 44;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = "#05080f"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#e6eefc"; ctx.font = "14px sans-serif";
-  ctx.fillText(title, pad, 24);
+  ctx.fillText(title, pad, 24, W - pad * 2);
   if (!points || !points.length) return;
   let lo = Infinity, hi = -Infinity;
   points.forEach((p) => { lo = Math.min(lo, p.dbm); hi = Math.max(hi, p.dbm); });
@@ -300,22 +429,44 @@ function drawImaging(points, title) {
   ctx.fillText(points[points.length - 1].mhz.toFixed(1) + " MHz", W - pad - 70, H - 16);
 }
 
+let waterfallBand = "", lastImaging = null;
+function redraw() {
+  if (lastSpectrum) drawSpectrum(lastSpectrum);
+  drawWaterfall();
+  if (lastImaging) drawImaging(...lastImaging);
+}
+window.addEventListener("resize", redraw);
+
 // ── API helpers ─────────────────────────────────────────────────────────────
-async function api(path, opts = {}) {
-  const res = await fetch(deviceBase + path, { headers: { "Content-Type": "application/json" }, ...opts });
-  const text = await res.text();
-  try { return JSON.parse(text); } catch (_) { return { raw: text, status: res.status }; }
+// Never throws: callers check r.error.
+async function api(path, { method = "GET", body, timeout = 20000 } = {}) {
+  const opts = { method };
+  if (body !== undefined) {
+    // Form-encoded "body=<json>" is the only shape every released firmware can
+    // read (raw application/json was silently dropped), and needs no preflight.
+    opts.headers = { "Content-Type": "application/x-www-form-urlencoded" };
+    opts.body = "body=" + encodeURIComponent(JSON.stringify(body));
+  }
+  busy++;
+  try {
+    const { res, text } = await timedFetch(deviceBase, path, opts, timeout);
+    misses = 0;
+    try { return JSON.parse(text); } catch (_) { return { ok: false, error: "board answered HTTP " + res.status }; }
+  } catch (_) {
+    return { ok: false, error: "no answer from the board at " + deviceBase };
+  } finally { busy--; }
 }
 async function runScan() {
   const radio = +$("#liveRadio").value;
   const fMin = parseFloat($("#fMin").value), fMax = parseFloat($("#fMax").value);
   const steps = Math.min(256, Math.max(8, +$("#steps").value || 96));
+  if (!(fMax > fMin)) { $("#roClassify").textContent = "Freq max must be higher than freq min."; return null; }
+  if (!deviceConnected) { $("#roClassify").textContent = "Not connected to a board — join SpectraForge Wi-Fi, then Connect."; return null; }
   $("#btnScan").disabled = true;
   try {
-    if (!deviceConnected) { $("#roClassify").textContent = "Not connected to a board — join SpectraForge Wi-Fi, then Connect."; return null; }
-    const r = await api("/api/scan", { method: "POST", body: JSON.stringify({ radio, fMinMHz: fMin, fMaxMHz: fMax, steps }) });
+    const r = await api("/api/scan", { method: "POST", body: { radio, fMinMHz: fMin, fMaxMHz: fMax, steps } });
     if (r.points) {
-      lastSpectrum = r; drawSpectrum(r); pushWaterfall(r); updateReadout(r);
+      showSpectrum(r);
       $("#roClassify").textContent = r.calibrated === false ? "Levels are relative / carrier-detect on this radio." : "";
     } else {
       $("#roClassify").textContent = "Scan failed: " + (r.error || "unknown");
@@ -325,7 +476,7 @@ async function runScan() {
 }
 async function runClassify() {
   const radio = +$("#liveRadio").value;
-  const r = await api("/api/classify", { method: "POST", body: JSON.stringify({ radio }) });
+  const r = await api("/api/classify", { method: "POST", body: { radio } });
   $("#roClassify").textContent = r.ok
     ? `${r.protocol} · ${(100 * (r.confidence || 0)).toFixed(0)}% · ${r.centerMHz?.toFixed?.(2) ?? "?"} MHz · BW ${r.bandwidthKHz?.toFixed?.(0) ?? "?"} kHz · SNR ${r.snrDb?.toFixed?.(1) ?? "?"} dB — ${r.notes || ""}`
     : "Classify failed: " + (r.error || "unknown");
@@ -336,6 +487,7 @@ $("#liveMode").addEventListener("change", (e) => {
   const wf = e.target.value === "waterfall";
   $("#waterfallCanvas").hidden = !wf;
   $("#spectrumCanvas").hidden = wf;
+  redraw();
 });
 $$("#presetRow .chip").forEach((b) => b.addEventListener("click", () => {
   $("#liveRadio").value = b.dataset.radio;
@@ -347,6 +499,7 @@ $$("#presetRow .chip").forEach((b) => b.addEventListener("click", () => {
 // ── Radios tab ──────────────────────────────────────────────────────────────
 async function refreshRadios() {
   const r = await api("/api/radios");
+  if (r.error) { $("#radioCards").innerHTML = "<p class='muted'>Connect to a board to see its radios.</p>"; return; }
   const names = ["Stock antenna", "CC1101 sub-GHz", "nRF24L01+ 2.4 GHz"];
   $("#radioCards").innerHTML = (r.radios || []).map((x) => `
     <div class="radio-card">
@@ -360,7 +513,8 @@ async function refreshRadios() {
 }
 $("#btnRedetect").addEventListener("click", async () => {
   $("#btnRedetect").disabled = true;
-  await api("/api/radios/redetect", { method: "POST" });
+  const r = await api("/api/radios/redetect", { method: "POST" });
+  if (r.error) $("#roClassify").textContent = "Re-detect failed: " + r.error;
   $("#btnRedetect").disabled = false;
   refreshRadios();
 });
@@ -370,7 +524,7 @@ $("#btnTx").addEventListener("click", async () => {
     freqMHz: parseFloat($("#txFreq").value),
     payload: $("#txPayload").value,
   };
-  const r = await api("/api/transmit", { method: "POST", body: JSON.stringify(body) });
+  const r = await api("/api/transmit", { method: "POST", body });
   $("#txResult").textContent = r.ok ? "Transmitted ✓" : "Failed: " + (r.error || "unknown");
 });
 
@@ -379,7 +533,7 @@ $$(".imaging-btn").forEach((b) => b.addEventListener("click", async () => {
   const mode = b.dataset.mode;
   b.disabled = true;
   try {
-    const r = await api("/api/imaging/" + mode, { method: "POST", body: "{}" });
+    const r = await api("/api/imaging/" + mode, { method: "POST", body: {} });
     if (r.points) {
       const titles = {
         "channel-heatmap": "2.4 GHz channel heatmap (stock survey + nRF24 carrier detect)",
@@ -399,7 +553,7 @@ $$(".imaging-btn").forEach((b) => b.addEventListener("click", async () => {
 // ── AI agent tab ────────────────────────────────────────────────────────────
 async function refreshAiStatus() {
   const s = await api("/api/ai/status");
-  $("#aiStatus").textContent = s.configured
+  $("#aiStatus").textContent = s.error ? "Connect to a board to use the agent." : s.configured
     ? `Agent ready · model ${s.model} · endpoint ${s.baseUrl}`
     : "Agent not configured — set Base URL + API key + enable in Settings. On-device classification still works offline.";
 }
@@ -415,7 +569,7 @@ async function askAgent(q) {
   if (!q.trim()) return;
   chatMsg("user", q);
   const pending = chatMsg("agent", "Agent is observing the RF environment…");
-  const r = await api("/api/ai/ask", { method: "POST", body: JSON.stringify({ question: q }) });
+  const r = await api("/api/ai/ask", { method: "POST", body: { question: q }, timeout: 90000 });
   pending.textContent = r.ok ? r.text : ("Agent unavailable: " + (r.error || "unknown") + "\nTip: configure the agent in Settings, or use on-device Classify.");
 }
 $("#aiForm").addEventListener("submit", (e) => {
@@ -427,6 +581,7 @@ $("#aiForm").addEventListener("submit", (e) => {
 $$(".ai-preset").forEach((b) => b.addEventListener("click", () => askAgent(b.textContent)));
 
 // ── Settings tab ────────────────────────────────────────────────────────────
+let settingsLoaded = false;
 async function refreshSettings() {
   const devEl = $("#setDeviceBase");
   if (devEl) devEl.value = deviceBase;
@@ -434,8 +589,9 @@ async function refreshSettings() {
   if (st) st.textContent = deviceConnected
     ? "Connected to " + deviceBase + ". Saving settings reconnects this browser to the new address."
     : "Not connected. Set the board address here (or in the banner above), then save.";
-  let s = {};
-  try { s = await api("/api/settings"); } catch (_) { s = {}; }
+  const s = await api("/api/settings");
+  settingsLoaded = !s.error;
+  if (s.error) return;
   $("#setApSsid").value = s.apSsid || "";
   $("#setApPass").value = ""; $("#setApPass").placeholder = s.apPassSet ? "•••••••• (unchanged)" : "";
   $("#setStaSsid").value = s.staSsid || "";
@@ -454,10 +610,23 @@ $("#settingsForm").addEventListener("submit", async (e) => {
   const resultEl = $("#settingsResult");
   resultEl.textContent = "Saving…";
   const newBase = normalizeBase($("#setDeviceBase")?.value || "");
-  const baseChanged = newBase && newBase !== deviceBase;
-  if (newBase) { try { localStorage.setItem(DEVICE_KEY, newBase); } catch (_) {} }
+  if (newBase) store.set(newBase);
+  if (newBase && newBase !== deviceBase) {
+    deviceBase = newBase;
+    await reconnectDevice();
+    await refreshSettings();
+    resultEl.textContent = deviceConnected ? "Connected to the new address — its settings are loaded." : "Address saved. No board answered there yet.";
+    return;
+  }
+  if (!settingsLoaded) {
+    await refreshSettings();
+    resultEl.textContent = settingsLoaded ? "Loaded the board's settings — check them, then Save." : "Not saved: the board is not answering.";
+    return;
+  }
+  const pass = $("#setApPass").value;
+  if (pass && (pass.length < 8 || pass.length > 63)) { resultEl.textContent = "AP password must be 8–63 characters."; return; }
   const body = {
-    apSsid: $("#setApSsid").value,
+    apSsid: $("#setApSsid").value.trim() || undefined,
     apPass: $("#setApPass").value || undefined,
     staSsid: $("#setStaSsid").value,
     staPass: $("#setStaPass").value || undefined,
@@ -470,17 +639,12 @@ $("#settingsForm").addEventListener("submit", async (e) => {
     watchdog: $("#setWatchdog").checked,
     telemetry: $("#setTelemetry").checked,
   };
-  try {
-    const r = await api("/api/settings", { method: "POST", body: JSON.stringify(body) });
-    if (!r.ok) throw new Error(r.error || "board rejected the settings");
-    resultEl.textContent = "Saved ✓ on the board (AP/radio changes apply on reboot).";
-    if (baseChanged) {
-      deviceBase = newBase;
-      reconnectDevice();
-    }
+  const r = await api("/api/settings", { method: "POST", body });
+  if (r.ok) {
+    resultEl.textContent = "Saved ✓ on the board (AP/radio changes apply after a restart).";
     refreshAiStatus();
-  } catch (err) {
-    resultEl.textContent = "Could not save — no answer from the board at " + deviceBase + ". Join Wi-Fi “SpectraForge” (password: spectraforge), check the board address, then Save again. (" + err.message + ")";
+  } else {
+    resultEl.textContent = "Could not save: " + (r.error || "board rejected the settings");
   }
 });
 $("#btnOta").addEventListener("click", async () => {
@@ -488,40 +652,33 @@ $("#btnOta").addEventListener("click", async () => {
   if (!f) { $("#otaResult").textContent = "Choose a firmware.bin first."; return; }
   $("#btnOta").disabled = true;
   $("#otaResult").textContent = "Uploading… do not power off.";
+  busy++;
   try {
-    const buf = await f.arrayBuffer();
-    const res = await fetch(deviceBase + "/api/ota", { method: "POST", body: buf });
-    $("#otaResult").textContent = res.ok ? "Uploaded — device rebooting…" : "OTA failed: HTTP " + res.status;
-  } catch (err) {
-    $("#otaResult").textContent = "OTA error: " + err.message;
-  } finally { $("#btnOta").disabled = false; }
+    const fd = new FormData();
+    fd.append("firmware", f, f.name);
+    const { res, text } = await timedFetch(deviceBase, "/api/ota", { method: "POST", body: fd }, 180000);
+    let r = {}; try { r = JSON.parse(text); } catch (_) {}
+    $("#otaResult").textContent = res.ok && r.ok !== false ? "Uploaded — board rebooting…" : "OTA failed: " + (r.error || "HTTP " + res.status);
+  } catch (_) {
+    // v1.0.0 firmware reboots before it can reply.
+    $("#otaResult").textContent = "Connection closed during upload. Wait 20 s, rejoin the board Wi-Fi and check the version below.";
+  } finally { busy--; $("#btnOta").disabled = false; }
 });
 $("#btnRestart").addEventListener("click", async () => {
   if (!confirm("Restart the device?")) return;
-  await api("/api/restart", { method: "POST" }).catch(() => {});
+  await api("/api/restart", { method: "POST", timeout: 5000 });
   $("#otaResult").textContent = "Restarting…";
 });
 
 // ── Boot ────────────────────────────────────────────────────────────────────
-async function bootProbe() {
-  try {
-    const res = await fetch(deviceBase + "/api/info", { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const info = await res.json();
-    setConnected(true);
-    $("#chipLine").firstChild.textContent = (info.chip || "ESP32") + " · ";
-    $("#fwVersion").textContent = "v" + (info.version || "");
-    $("#deviceInfo").textContent = JSON.stringify(info, null, 2);
-    if (info.radios) refreshRadios();
-  } catch (_) {
-    setConnected(false);
-    $("#connState").textContent = "not connected — set board address";
-  }
-  refreshAiStatus();
-}
 (async function boot() {
   loadPwaVersion();
-  connectWs();
-  await bootProbe();
-  if (deviceConnected) runScan().catch(() => {});
+  $("#connState").textContent = "connecting…";
+  // Served by the board itself (AP address, .local or its router IP)?
+  if (!queryDevice && location.protocol === "http:") {
+    const own = await probe(location.origin, 3000);
+    if (own) deviceBase = location.origin;
+  }
+  await connect();
+  if (deviceConnected) runScan();
 })();

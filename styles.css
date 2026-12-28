@@ -61,3 +61,8 @@ esp-web-install-button::part(default-button){background:var(--accent);color:#041
 .dl-row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;background:var(--panel)}
 .dl-row .meta{color:var(--muted);font-size:13px}
 @media (max-width:640px){.nav-links{margin-left:0}}
+/* phones: wide tables and diagrams scroll or wrap instead of widening the page */
+@media (max-width:640px){
+  table{display:block;overflow-x:auto}
+  .logbox{white-space:pre-wrap;overflow-wrap:anywhere}
+}
