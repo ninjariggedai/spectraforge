@@ -57,8 +57,11 @@ async function probe(base, timeout = 4000) {
 }
 
 async function lnaState() {
-  for (const name of ["local-network", "local-network-access"]) {
-    try { return (await navigator.permissions.query({ name })).state; } catch (_) {}
+  try { return (await navigator.permissions.query({ name: "local-network" })).state; } catch (_) {}
+  // Chrome/Edge 142+ without that name use the older one. Never ask earlier
+  // versions for it: Google warns the query can crash the tab there.
+  if (+(navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] >= 142) {
+    try { return (await navigator.permissions.query({ name: "local-network-access" })).state; } catch (_) {}
   }
   return "unsupported";
 }
